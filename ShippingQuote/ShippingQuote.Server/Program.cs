@@ -70,7 +70,16 @@ builder.Services
 	});
 
 builder.Services.AddAuthorization();
-
+builder.Services.AddCors(options =>
+{
+	options.AddPolicy("Frontend", policy =>
+	{
+		policy
+			.WithOrigins("https://localhost:65488")
+			.AllowAnyHeader()
+			.AllowAnyMethod();
+	});
+});
 var app = builder.Build();
 
 app.UseDefaultFiles();
@@ -83,7 +92,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -1,0 +1,8 @@
+.snackbar {
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.alert {
+  width: 100%;
+  align-items: center;
+}

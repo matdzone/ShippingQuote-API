@@ -1,0 +1,201 @@
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 700;
+
+  color: #172033;
+}
+
+.subtitle {
+  margin: 0;
+
+  font-size: 14px;
+
+  color: #7a8495;
+}
+
+/* Customer dashboard */
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+
+  padding: 26px;
+
+  background: #ffffff;
+
+  border: 1px solid #e4e9f1;
+  border-radius: 16px;
+
+  box-shadow: 0 4px 16px rgb(15 23 42 / 4%);
+
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.hero:hover {
+  transform: translateY(-2px);
+
+  box-shadow: 0 10px 24px rgb(15 23 42 / 7%);
+}
+
+.icon {
+  width: 52px;
+  height: 52px;
+
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+
+  color: #2563eb;
+  background: #eef4ff;
+
+  border-radius: 12px;
+}
+
+.heroContent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heroTitle {
+  margin: 0;
+
+  font-size: 18px;
+  font-weight: 700;
+
+  color: #172033;
+}
+
+.heroText {
+  margin: 0;
+
+  color: #667085;
+
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Administrator dashboard */
+
+.grid {
+  display: grid;
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+
+  gap: 18px;
+}
+
+.statCard {
+  display: flex;
+  align-items: center;
+
+  gap: 16px;
+
+  min-height: 94px;
+
+  padding: 22px;
+
+  background: #ffffff;
+
+  border: 1px solid #e4e9f1;
+  border-radius: 14px;
+
+  box-shadow: 0 1px 3px rgb(15 23 42 / 4%);
+
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.statCard:hover {
+  transform: translateY(-2px);
+
+  box-shadow: 0 8px 20px rgb(15 23 42 / 6%);
+}
+
+.statIcon {
+  width: 44px;
+  height: 44px;
+
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+
+  color: #2563eb;
+  background: #eef4ff;
+
+  border-radius: 11px;
+}
+
+.statContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.statLabel {
+  font-size: 13px;
+
+  color: #7a8495;
+}
+
+.statValue {
+  font-size: 24px;
+  line-height: 1.1;
+
+  color: #172033;
+}
+
+.error {
+  margin: 0;
+
+  padding: 16px;
+
+  border-radius: 10px;
+
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .title {
+    font-size: 25px;
+  }
+
+  .hero {
+    align-items: flex-start;
+
+    padding: 20px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
