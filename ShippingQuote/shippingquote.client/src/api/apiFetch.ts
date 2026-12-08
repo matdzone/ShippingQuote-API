@@ -1,7 +1,7 @@
 import type { AuthResponse } from "../dtos/AuthResponse.types";
 import { clearAuth, getRefreshToken, saveAuth } from "../utils/auth";
 
-export const API_URL = "https://localhost:7097";
+export const API_URL = import.meta.env.DEV ? "https://localhost:7097" : "";
 
 async function refreshAccessToken(): Promise<boolean> {
   const refreshToken = getRefreshToken();
@@ -40,12 +40,7 @@ async function getErrorMessage(response: Response): Promise<string> {
   try {
     const body = JSON.parse(text);
 
-    return (
-      body.message ??
-      body.detail ??
-      body.title ??
-      text
-    );
+    return body.message ?? body.detail ?? body.title ?? text;
   } catch {
     return text;
   }
@@ -54,7 +49,7 @@ async function getErrorMessage(response: Response): Promise<string> {
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
-  retry = true
+  retry = true,
 ): Promise<T> {
   const accessToken = localStorage.getItem("accessToken");
 
