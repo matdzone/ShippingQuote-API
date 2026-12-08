@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import {
   Button,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   InputLabel,
   MenuItem,
   Select,
@@ -15,10 +16,26 @@ import {
   TextField,
 } from "@mui/material";
 
-import type {
-  PricingRuleDialogProps,
-  PricingRuleFormValues,
+import { Controller, useForm } from "react-hook-form";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+
+import type { DeliveryServiceResponse } from "../../../dtos/DeliveryServiceResponse.types";
+import type { PricingRuleResponse } from "../../../dtos/PricingRuleResponse.types";
+
+import {
+  pricingRuleSchema,
+  type PricingRuleFormValues,
 } from "./PricingRuleDialog.types";
+
+interface Props {
+  open: boolean;
+  rule: PricingRuleResponse | null;
+  deliveryServices: DeliveryServiceResponse[];
+  saving: boolean;
+  onClose: () => void;
+  onSubmit: (values: PricingRuleFormValues) => Promise<void>;
+}
 
 function toDateInputValue(value: string | null) {
   if (!value) {
@@ -35,21 +52,35 @@ function PricingRuleDialog({
   saving,
   onClose,
   onSubmit,
-}: PricingRuleDialogProps) {
-  const [deliveryServiceId, setDeliveryServiceId] = useState<number | "">("");
+}: Props) {
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isValid },
+  } = useForm<PricingRuleFormValues>({
+    resolver: zodResolver(pricingRuleSchema),
 
-  const [minWeightKg, setMinWeightKg] = useState<number | "">("");
+    mode: "onChange",
 
-  const [maxWeightKg, setMaxWeightKg] = useState<number | "">("");
+    defaultValues: {
+      deliveryServiceId: deliveryServices[0]?.id ?? 0,
 
-  const [price, setPrice] = useState<number | "">("");
+      minWeightKg: 0,
+      maxWeightKg: 1,
 
-  const [freeFromOrderValue, setFreeFromOrderValue] = useState<number | "">("");
+      price: 0,
 
-  const [validFrom, setValidFrom] = useState("");
-  const [validTo, setValidTo] = useState("");
+      freeFromOrderValue: null,
 
-  const [isActive, setIsActive] = useState(true);
+      validFrom: new Date().toISOString().slice(0, 10),
+
+      validTo: null,
+
+      isActive: true,
+    },
+  });
 
   useEffect(() => {
     if (!open) {
@@ -57,75 +88,46 @@ function PricingRuleDialog({
     }
 
     if (rule) {
-      setDeliveryServiceId(rule.deliveryServiceId);
-      setMinWeightKg(rule.minWeightKg);
-      setMaxWeightKg(rule.maxWeightKg);
-      setPrice(rule.price);
+      reset({
+        deliveryServiceId: rule.deliveryServiceId,
 
-      setFreeFromOrderValue(rule.freeFromOrderValue ?? "");
+        minWeightKg: rule.minWeightKg,
 
-      setValidFrom(toDateInputValue(rule.validFrom));
+        maxWeightKg: rule.maxWeightKg,
 
-      setValidTo(toDateInputValue(rule.validTo));
+        price: rule.price,
 
-      setIsActive(rule.isActive);
+        freeFromOrderValue: rule.freeFromOrderValue,
+
+        validFrom: toDateInputValue(rule.validFrom),
+
+        validTo: rule.validTo ? toDateInputValue(rule.validTo) : null,
+
+        isActive: rule.isActive,
+      });
 
       return;
     }
 
-    setDeliveryServiceId(deliveryServices[0]?.id ?? "");
+    reset({
+      deliveryServiceId: deliveryServices[0]?.id ?? 0,
 
-    setMinWeightKg("");
-    setMaxWeightKg("");
-    setPrice("");
-    setFreeFromOrderValue("");
+      minWeightKg: 0,
+      maxWeightKg: 1,
 
-    setValidFrom(new Date().toISOString().slice(0, 10));
+      price: 0,
 
-    setValidTo("");
-    setIsActive(true);
-  }, [open, rule, deliveryServices]);
+      freeFromOrderValue: null,
 
-  const invalidWeightRange =
-    minWeightKg !== "" && maxWeightKg !== "" && minWeightKg >= maxWeightKg;
+      validFrom: new Date().toISOString().slice(0, 10),
 
-  const invalidDateRange =
-    validFrom !== "" && validTo !== "" && validFrom > validTo;
+      validTo: null,
 
-  const invalid =
-    deliveryServiceId === "" ||
-    minWeightKg === "" ||
-    maxWeightKg === "" ||
-    price === "" ||
-    validFrom === "" ||
-    minWeightKg < 0 ||
-    maxWeightKg <= 0 ||
-    price < 0 ||
-    invalidWeightRange ||
-    invalidDateRange;
+      isActive: true,
+    });
+  }, [open, rule, deliveryServices, reset]);
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-
-    if (invalid) {
-      return;
-    }
-
-    const values: PricingRuleFormValues = {
-      deliveryServiceId,
-      minWeightKg,
-      maxWeightKg,
-      price,
-
-      freeFromOrderValue: freeFromOrderValue === "" ? null : freeFromOrderValue,
-
-      validFrom,
-
-      validTo: validTo === "" ? null : validTo,
-
-      isActive,
-    };
-
+  async function submit(values: PricingRuleFormValues) {
     await onSubmit(values);
   }
 
@@ -136,7 +138,7 @@ function PricingRuleDialog({
       fullWidth
       maxWidth="sm"
     >
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit(submit)} noValidate>
         <DialogTitle>
           {rule ? "Edit pricing rule" : "Add pricing rule"}
         </DialogTitle>
@@ -149,35 +151,39 @@ function PricingRuleDialog({
             pt: "12px !important",
           }}
         >
-          <FormControl fullWidth required>
-            <InputLabel>Delivery service</InputLabel>
+          <Controller
+            name="deliveryServiceId"
+            control={control}
+            render={({ field }) => (
+              <FormControl fullWidth error={Boolean(errors.deliveryServiceId)}>
+                <InputLabel>Delivery service</InputLabel>
 
-            <Select
-              label="Delivery service"
-              value={deliveryServiceId}
-              onChange={(event) =>
-                setDeliveryServiceId(Number(event.target.value))
-              }
-            >
-              {deliveryServices.map((service) => (
-                <MenuItem key={service.id} value={service.id}>
-                  {service.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+                <Select {...field} label="Delivery service">
+                  {deliveryServices.map((service) => (
+                    <MenuItem key={service.id} value={service.id}>
+                      {service.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+
+                {errors.deliveryServiceId && (
+                  <FormHelperText>
+                    {errors.deliveryServiceId.message}
+                  </FormHelperText>
+                )}
+              </FormControl>
+            )}
+          />
 
           <TextField
             label="Minimum weight (kg)"
             type="number"
-            value={minWeightKg}
-            onChange={(event) =>
-              setMinWeightKg(
-                event.target.value === "" ? "" : Number(event.target.value),
-              )
-            }
-            required
             fullWidth
+            error={Boolean(errors.minWeightKg)}
+            helperText={errors.minWeightKg?.message}
+            {...register("minWeightKg", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0,
@@ -189,20 +195,12 @@ function PricingRuleDialog({
           <TextField
             label="Maximum weight (kg)"
             type="number"
-            value={maxWeightKg}
-            onChange={(event) =>
-              setMaxWeightKg(
-                event.target.value === "" ? "" : Number(event.target.value),
-              )
-            }
-            required
             fullWidth
-            error={invalidWeightRange}
-            helperText={
-              invalidWeightRange
-                ? "Maximum weight must be greater than minimum weight."
-                : undefined
-            }
+            error={Boolean(errors.maxWeightKg)}
+            helperText={errors.maxWeightKg?.message}
+            {...register("maxWeightKg", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0.01,
@@ -214,14 +212,12 @@ function PricingRuleDialog({
           <TextField
             label="Price (€)"
             type="number"
-            value={price}
-            onChange={(event) =>
-              setPrice(
-                event.target.value === "" ? "" : Number(event.target.value),
-              )
-            }
-            required
             fullWidth
+            error={Boolean(errors.price)}
+            helperText={errors.price?.message}
+            {...register("price", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0,
@@ -230,31 +226,39 @@ function PricingRuleDialog({
             }}
           />
 
-          <TextField
-            label="Free shipping from order value (€)"
-            type="number"
-            value={freeFromOrderValue}
-            onChange={(event) =>
-              setFreeFromOrderValue(
-                event.target.value === "" ? "" : Number(event.target.value),
-              )
-            }
-            fullWidth
-            slotProps={{
-              htmlInput: {
-                min: 0,
-                step: 0.01,
-              },
-            }}
+          <Controller
+            name="freeFromOrderValue"
+            control={control}
+            render={({ field }) => (
+              <TextField
+                label="Free shipping from order value (€)"
+                type="number"
+                fullWidth
+                value={field.value ?? ""}
+                onChange={(event) => {
+                  const value = event.target.value;
+
+                  field.onChange(value === "" ? null : Number(value));
+                }}
+                error={Boolean(errors.freeFromOrderValue)}
+                helperText={errors.freeFromOrderValue?.message}
+                slotProps={{
+                  htmlInput: {
+                    min: 0,
+                    step: 0.01,
+                  },
+                }}
+              />
+            )}
           />
 
           <TextField
             label="Valid from"
             type="date"
-            value={validFrom}
-            onChange={(event) => setValidFrom(event.target.value)}
-            required
             fullWidth
+            error={Boolean(errors.validFrom)}
+            helperText={errors.validFrom?.message}
+            {...register("validFrom")}
             slotProps={{
               inputLabel: {
                 shrink: true,
@@ -262,34 +266,46 @@ function PricingRuleDialog({
             }}
           />
 
-          <TextField
-            label="Valid to"
-            type="date"
-            value={validTo}
-            onChange={(event) => setValidTo(event.target.value)}
-            fullWidth
-            error={invalidDateRange}
-            helperText={
-              invalidDateRange
-                ? "Valid to cannot be earlier than valid from."
-                : undefined
-            }
-            slotProps={{
-              inputLabel: {
-                shrink: true,
-              },
-            }}
+          <Controller
+            name="validTo"
+            control={control}
+            render={({ field }) => (
+              <TextField
+                label="Valid to"
+                type="date"
+                fullWidth
+                value={field.value ?? ""}
+                onChange={(event) =>
+                  field.onChange(
+                    event.target.value === "" ? null : event.target.value,
+                  )
+                }
+                error={Boolean(errors.validTo)}
+                helperText={errors.validTo?.message}
+                slotProps={{
+                  inputLabel: {
+                    shrink: true,
+                  },
+                }}
+              />
+            )}
           />
 
           {rule && (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={isActive}
-                  onChange={(event) => setIsActive(event.target.checked)}
+            <Controller
+              name="isActive"
+              control={control}
+              render={({ field }) => (
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={field.value}
+                      onChange={(_, checked) => field.onChange(checked)}
+                    />
+                  }
+                  label="Active"
                 />
-              }
-              label="Active"
+              )}
             />
           )}
         </DialogContent>
@@ -300,14 +316,14 @@ function PricingRuleDialog({
             pb: 2,
           }}
         >
-          <Button color="inherit" onClick={onClose} disabled={saving}>
+          <Button onClick={onClose} disabled={saving} color="inherit">
             Cancel
           </Button>
 
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || invalid}
+            disabled={saving || !isValid || deliveryServices.length === 0}
           >
             {saving ? "Saving..." : rule ? "Save changes" : "Create"}
           </Button>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { BadgeDollarSign, Pencil, Plus, Trash2 } from "lucide-react";
-
+import ErrorScreen from "../Shared/ErrorScreen";
 import {
   IconButton,
   MenuItem,
@@ -26,31 +26,41 @@ import {
 
 import { getDeliveryServices } from "../../api/deliveryServices";
 
+import { queryKeys } from "../../constants/queryKeys";
+
 import type { PricingRuleResponse } from "../../dtos/PricingRuleResponse.types";
 
 import { useSnackbar } from "../../hooks/useSnackbar";
 
 import { getRole } from "../../utils/auth";
 
+import { formatCurrency, formatDate } from "../../utils/formatters";
+
+import { canManageShipping } from "../../utils/permissions";
+
 import LoadingSpinner from "../Shared/LoadingSpinner/LoadingSpinner";
 
 import PricingRuleDialog from "./PricingRuleDialog";
-import DeletePricingRuleDialog from "./DeletePricingRuleDialog";
+import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+
+import type { PricingRuleFormValues } from "./PricingRuleDialog/PricingRuleDialog.types";
 
 import styles from "./PricingRules.module.css";
 
 const PAGE_SIZE = 5;
 
-import type { PricingRuleFormValues } from "./PricingRuleDialog/PricingRuleDialog.types";
+type StatusFilter = "" | "active" | "inactive";
 
 function PricingRules() {
   const queryClient = useQueryClient();
+
+  const { addErrorSnack, addSuccessSnack } = useSnackbar();
 
   const [page, setPage] = useState(1);
 
   const [deliveryServiceId, setDeliveryServiceId] = useState<number | "">("");
 
-  const [status, setStatus] = useState<"" | "active" | "inactive">("");
+  const [status, setStatus] = useState<StatusFilter>("");
 
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -62,27 +72,27 @@ function PricingRules() {
     null,
   );
 
-  const role = getRole();
+  const canManage = canManageShipping(getRole());
 
-  const canManage = role === "Administrator" || role === "CarrierManager";
+  const selectedDeliveryServiceId =
+    deliveryServiceId === "" ? undefined : deliveryServiceId;
 
-  const { addErrorSnack, addSuccessSnack } = useSnackbar();
-
-
-  const isActive = status === "" ? undefined : status === "active";
-
+  const selectedIsActive = status === "" ? undefined : status === "active";
 
   const { data, isPending, isFetching, isError, error } = useQuery({
-    queryKey: ["pricing-rules", page, deliveryServiceId, status],
+    queryKey: queryKeys.pricingRules.list(
+      page,
+      PAGE_SIZE,
+      selectedDeliveryServiceId,
+      selectedIsActive,
+    ),
 
     queryFn: () =>
       getPricingRules(
         page,
         PAGE_SIZE,
-
-        deliveryServiceId === "" ? undefined : deliveryServiceId,
-
-        isActive,
+        selectedDeliveryServiceId,
+        selectedIsActive,
       ),
 
     placeholderData: keepPreviousData,
@@ -90,12 +100,10 @@ function PricingRules() {
 
   const {
     data: servicesData,
-
     isError: servicesError,
-
     error: servicesQueryError,
   } = useQuery({
-    queryKey: ["delivery-services", "pricing-rules"],
+    queryKey: queryKeys.deliveryServices.lookup,
 
     queryFn: () => getDeliveryServices(1, 100, undefined, undefined),
 
@@ -126,22 +134,43 @@ function PricingRules() {
     );
   }, [servicesError, servicesQueryError, addErrorSnack]);
 
-  /*
-   * Create
-   */
+  async function invalidatePricingData() {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.pricingRules.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.dashboard,
+      }),
+    ]);
+  }
+
+  function handleCloseDialog() {
+    setDialogOpen(false);
+    setEditingRule(null);
+  }
+
   const createMutation = useMutation({
-    mutationFn: createPricingRule,
+    mutationFn: (values: PricingRuleFormValues) =>
+      createPricingRule({
+        deliveryServiceId: values.deliveryServiceId,
+
+        minWeightKg: values.minWeightKg,
+
+        maxWeightKg: values.maxWeightKg,
+
+        price: values.price,
+
+        freeFromOrderValue: values.freeFromOrderValue,
+
+        validFrom: values.validFrom,
+
+        validTo: values.validTo,
+      }),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["pricing-rules"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidatePricingData();
 
       addSuccessSnack("Pricing rule created successfully.");
 
@@ -157,9 +186,6 @@ function PricingRules() {
     },
   });
 
-  /*
-   * Update
-   */
   const updateMutation = useMutation({
     mutationFn: ({
       id,
@@ -187,15 +213,7 @@ function PricingRules() {
       }),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["pricing-rules"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidatePricingData();
 
       addSuccessSnack("Pricing rule updated successfully.");
 
@@ -211,9 +229,6 @@ function PricingRules() {
     },
   });
 
-  /*
-   * Delete
-   */
   const deleteMutation = useMutation({
     mutationFn: deletePricingRule,
 
@@ -227,15 +242,7 @@ function PricingRules() {
         setPage((current) => Math.max(1, current - 1));
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["pricing-rules"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidatePricingData();
 
       addSuccessSnack("Pricing rule deleted successfully.");
     },
@@ -249,10 +256,10 @@ function PricingRules() {
     },
   });
 
-  function getServiceName(id: number) {
+  function getServiceName(serviceId: number) {
     return (
-      deliveryServices.find((service) => service.id === id)?.name ??
-      `Service #${id}`
+      deliveryServices.find((service) => service.id === serviceId)?.name ??
+      `Service #${serviceId}`
     );
   }
 
@@ -266,11 +273,6 @@ function PricingRules() {
     setDialogOpen(true);
   }
 
-  function handleCloseDialog() {
-    setDialogOpen(false);
-    setEditingRule(null);
-  }
-
   async function handleSave(values: PricingRuleFormValues): Promise<void> {
     if (editingRule) {
       await updateMutation.mutateAsync({
@@ -281,21 +283,7 @@ function PricingRules() {
       return;
     }
 
-    await createMutation.mutateAsync({
-      deliveryServiceId: values.deliveryServiceId,
-
-      minWeightKg: values.minWeightKg,
-
-      maxWeightKg: values.maxWeightKg,
-
-      price: values.price,
-
-      freeFromOrderValue: values.freeFromOrderValue,
-
-      validFrom: values.validFrom,
-
-      validTo: values.validTo,
-    });
+    await createMutation.mutateAsync(values);
   }
 
   async function handleDelete(): Promise<void> {
@@ -306,12 +294,22 @@ function PricingRules() {
     await deleteMutation.mutateAsync(deleteTarget.id);
   }
 
+  function handleServiceFilterChange(value: number | "") {
+    setDeliveryServiceId(value);
+    setPage(1);
+  }
+
+  function handleStatusChange(value: StatusFilter) {
+    setStatus(value);
+    setPage(1);
+  }
+
   if (isPending) {
     return <LoadingSpinner />;
   }
 
   if (isError || !data) {
-    return <p className="error-message">Unable to load pricing rules.</p>;
+    return <ErrorScreen message="Unable to load pricing rules." />;
   }
 
   return (
@@ -340,11 +338,9 @@ function PricingRules() {
           size="small"
           displayEmpty
           value={deliveryServiceId}
-          onChange={(event) => {
-            setDeliveryServiceId(event.target.value as number | "");
-
-            setPage(1);
-          }}
+          onChange={(event) =>
+            handleServiceFilterChange(event.target.value as number | "")
+          }
           sx={{
             minWidth: 220,
             backgroundColor: "#ffffff",
@@ -363,11 +359,9 @@ function PricingRules() {
           size="small"
           displayEmpty
           value={status}
-          onChange={(event) => {
-            setStatus(event.target.value as "" | "active" | "inactive");
-
-            setPage(1);
-          }}
+          onChange={(event) =>
+            handleStatusChange(event.target.value as StatusFilter)
+          }
           sx={{
             minWidth: 150,
             backgroundColor: "#ffffff",
@@ -419,22 +413,18 @@ function PricingRules() {
                     {rule.minWeightKg}–{rule.maxWeightKg} kg
                   </td>
 
-                  <td>€{rule.price.toFixed(2)}</td>
+                  <td>{formatCurrency(rule.price)}</td>
 
                   <td>
                     {rule.freeFromOrderValue == null
                       ? "—"
-                      : `€${rule.freeFromOrderValue.toFixed(2)}`}
+                      : formatCurrency(rule.freeFromOrderValue)}
                   </td>
 
-                  <td>
-                    {new Date(rule.validFrom).toLocaleDateString("en-GB")}
-                  </td>
+                  <td>{formatDate(rule.validFrom)}</td>
 
                   <td>
-                    {rule.validTo
-                      ? new Date(rule.validTo).toLocaleDateString("en-GB")
-                      : "No expiry"}
+                    {rule.validTo ? formatDate(rule.validTo) : "No expiry"}
                   </td>
 
                   <td>
@@ -507,8 +497,16 @@ function PricingRules() {
             onSubmit={handleSave}
           />
 
-          <DeletePricingRuleDialog
-            rule={deleteTarget}
+          <ConfirmDeleteDialog
+            open={deleteTarget !== null}
+            title="Delete pricing rule?"
+            description={
+              deleteTarget
+                ? `Are you sure you want to delete the pricing rule for ${getServiceName(
+                    deleteTarget.deliveryServiceId,
+                  )}? This action cannot be undone.`
+                : ""
+            }
             deleting={deleteMutation.isPending}
             onClose={() => setDeleteTarget(null)}
             onConfirm={handleDelete}

@@ -1,45 +1,55 @@
 import { Link, useNavigate } from "react-router-dom";
+
 import { LockKeyhole, Mail } from "lucide-react";
 
-import { useForm, type SubmitHandler } from "react-hook-form";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { login as loginRequest } from "../../../api/auth";
-import { saveAuth } from "../../../utils/auth";
+import { useForm } from "react-hook-form";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+
+import { login } from "../../../api/auth";
+
 import { ROUTES } from "../../../constants/routes";
+
 import { useSnackbar } from "../../../hooks/useSnackbar";
+
+import { saveAuth } from "../../../utils/auth";
 
 import AuthShell from "../AuthShell";
 
-import styles from "./Login.module.css";
+import { loginSchema, type LoginFormValues } from "./Login.types";
 
-type LoginFormValues = {
-  email: string;
-  password: string;
-};
+import styles from "../AuthForm.module.css";
 
 function Login() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { addErrorSnack } = useSnackbar();
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+
+    mode: "onChange",
+
     defaultValues: {
       email: "",
       password: "",
     },
-    mode: "onBlur",
   });
 
   const loginMutation = useMutation({
-    mutationFn: loginRequest,
+    mutationFn: login,
 
     onSuccess: (auth) => {
       saveAuth(auth);
+      queryClient.clear();
+
       navigate(ROUTES.dashboard, {
         replace: true,
       });
@@ -52,51 +62,41 @@ function Login() {
     },
   });
 
-  const onSubmit: SubmitHandler<LoginFormValues> = async (values) => {
-    await loginMutation.mutateAsync(values);
-  };
+  function submit(values: LoginFormValues) {
+    loginMutation.mutate(values);
+  }
 
   return (
     <AuthShell>
-      <div className={styles.formContainer}>
+      <form className={styles.form} onSubmit={handleSubmit(submit)} noValidate>
         <div className={styles.heading}>
           <h1>Welcome to ShippingQuote</h1>
 
           <p>Sign in with your email address to continue.</p>
         </div>
 
-        <form
-          className={styles.form}
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-        >
+        <div className={styles.fields}>
           <div className={styles.field}>
             <label htmlFor="email">Email address</label>
 
             <div
               className={`${styles.inputWrapper} ${
-                errors.email ? styles.invalid : ""
+                errors.email ? styles.inputWrapperError : ""
               }`}
             >
-              <Mail size={18} />
+              <Mail size={17} />
 
               <input
                 id="email"
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
-                {...register("email", {
-                  required: "Email address is required.",
-                  pattern: {
-                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                    message: "Enter a valid email address.",
-                  },
-                })}
+                {...register("email")}
               />
             </div>
 
             {errors.email && (
-              <span className={styles.error}>{errors.email.message}</span>
+              <p className={styles.error}>{errors.email.message}</p>
             )}
           </div>
 
@@ -105,41 +105,39 @@ function Login() {
 
             <div
               className={`${styles.inputWrapper} ${
-                errors.password ? styles.invalid : ""
+                errors.password ? styles.inputWrapperError : ""
               }`}
             >
-              <LockKeyhole size={18} />
+              <LockKeyhole size={17} />
 
               <input
                 id="password"
                 type="password"
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                {...register("password", {
-                  required: "Password is required.",
-                })}
+                {...register("password")}
               />
             </div>
 
             {errors.password && (
-              <span className={styles.error}>{errors.password.message}</span>
+              <p className={styles.error}>{errors.password.message}</p>
             )}
           </div>
+        </div>
 
-          <button
-            type="submit"
-            className={styles.submitButton}
-            disabled={loginMutation.isPending}
-          >
-            {loginMutation.isPending ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+        <button
+          type="submit"
+          className={styles.submitButton}
+          disabled={loginMutation.isPending || !isValid}
+        >
+          {loginMutation.isPending ? "Signing in..." : "Sign in"}
+        </button>
 
-        <p className={styles.switchPage}>
+        <p className={styles.footer}>
           Don't have an account?{" "}
           <Link to={ROUTES.register}>Create account</Link>
         </p>
-      </div>
+      </form>
     </AuthShell>
   );
 }

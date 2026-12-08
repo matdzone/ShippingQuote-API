@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+
 import {
   Button,
   Dialog,
@@ -10,49 +11,73 @@ import {
   TextField,
 } from "@mui/material";
 
+import { Controller, useForm } from "react-hook-form";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+
 import type { CarrierResponse } from "../../../dtos/CarrierResponse.types";
+
+import { carrierSchema, type CarrierFormValues } from "./CarrierDialog.types";
 
 interface Props {
   open: boolean;
   carrier: CarrierResponse | null;
   saving: boolean;
   onClose: () => void;
-  onSubmit: (data: {
-    name: string;
-    code: string;
-    description: string;
-    isActive: boolean;
-  }) => Promise<void>;
+  onSubmit: (values: CarrierFormValues) => Promise<void>;
 }
 
 function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [description, setDescription] = useState("");
-  const [isActive, setIsActive] = useState(true);
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isValid },
+  } = useForm<CarrierFormValues>({
+    resolver: zodResolver(carrierSchema),
+
+    mode: "onChange",
+
+    defaultValues: {
+      name: "",
+      code: "",
+      description: "",
+      isActive: true,
+    },
+  });
 
   useEffect(() => {
-    if (carrier) {
-      setName(carrier.name);
-      setCode(carrier.code);
-      setDescription(carrier.description ?? "");
-      setIsActive(carrier.isActive);
-    } else {
-      setName("");
-      setCode("");
-      setDescription("");
-      setIsActive(true);
+    if (!open) {
+      return;
     }
-  }, [carrier, open]);
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+    if (carrier) {
+      reset({
+        name: carrier.name,
+        code: carrier.code,
+        description: carrier.description ?? "",
+        isActive: carrier.isActive,
+      });
 
+      return;
+    }
+
+    reset({
+      name: "",
+      code: "",
+      description: "",
+      isActive: true,
+    });
+  }, [open, carrier, reset]);
+
+  async function submit(values: CarrierFormValues) {
     await onSubmit({
-      name: name.trim(),
-      code: code.trim(),
-      description: description.trim(),
-      isActive,
+      ...values,
+
+      name: values.name.trim(),
+      code: values.code.trim(),
+      description: values.description.trim(),
     });
   }
 
@@ -63,7 +88,7 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
       fullWidth
       maxWidth="sm"
     >
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit(submit)} noValidate>
         <DialogTitle>{carrier ? "Edit carrier" : "Add carrier"}</DialogTitle>
 
         <DialogContent
@@ -76,10 +101,10 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
         >
           <TextField
             label="Name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
             fullWidth
+            error={Boolean(errors.name)}
+            helperText={errors.name?.message}
+            {...register("name")}
             slotProps={{
               htmlInput: {
                 maxLength: 100,
@@ -89,10 +114,10 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
 
           <TextField
             label="Code"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            required
             fullWidth
+            error={Boolean(errors.code)}
+            helperText={errors.code?.message}
+            {...register("code")}
             slotProps={{
               htmlInput: {
                 maxLength: 20,
@@ -102,11 +127,12 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
 
           <TextField
             label="Description"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
             multiline
             minRows={3}
             fullWidth
+            error={Boolean(errors.description)}
+            helperText={errors.description?.message}
+            {...register("description")}
             slotProps={{
               htmlInput: {
                 maxLength: 500,
@@ -115,19 +141,30 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
           />
 
           {carrier && (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={isActive}
-                  onChange={(event) => setIsActive(event.target.checked)}
+            <Controller
+              name="isActive"
+              control={control}
+              render={({ field }) => (
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={field.value}
+                      onChange={(_, checked) => field.onChange(checked)}
+                    />
+                  }
+                  label="Active"
                 />
-              }
-              label="Active"
+              )}
             />
           )}
         </DialogContent>
 
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions
+          sx={{
+            px: 3,
+            pb: 2,
+          }}
+        >
           <Button onClick={onClose} disabled={saving} color="inherit">
             Cancel
           </Button>
@@ -135,7 +172,7 @@ function CarrierDialog({ open, carrier, saving, onClose, onSubmit }: Props) {
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || !name.trim() || !code.trim()}
+            disabled={saving || !isValid}
           >
             {saving ? "Saving..." : carrier ? "Save changes" : "Create"}
           </Button>

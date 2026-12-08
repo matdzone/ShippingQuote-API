@@ -7,52 +7,52 @@ import {
   DialogTitle,
 } from "@mui/material";
 
-import type { DeliveryServiceResponse } from "../../../dtos/DeliveryServiceResponse.types";
-
 interface Props {
-  service: DeliveryServiceResponse | null;
+  open: boolean;
+  title: string;
+  description: string;
   deleting: boolean;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }
 
-function DeleteDeliveryServiceDialog({
-  service,
+function ConfirmDeleteDialog({
+  open,
+  title,
+  description,
   deleting,
   onClose,
   onConfirm,
 }: Props) {
   return (
     <Dialog
-      open={service !== null}
+      open={open}
       onClose={deleting ? undefined : onClose}
       fullWidth
       maxWidth="xs"
     >
-      <DialogTitle>Delete delivery service?</DialogTitle>
+      <DialogTitle>{title}</DialogTitle>
 
       <DialogContent>
         <DialogContentText>
-          Are you sure you want to delete <strong>{service?.name}</strong>? This
-          action cannot be undone.
+          {description}
         </DialogContentText>
       </DialogContent>
 
-      <DialogActions
-        sx={{
-          px: 3,
-          pb: 2,
-        }}
-      >
-        <Button onClick={onClose} disabled={deleting} color="inherit">
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button
+          color="inherit"
+          onClick={onClose}
+          disabled={deleting}
+        >
           Cancel
         </Button>
 
         <Button
-          onClick={onConfirm}
-          disabled={deleting}
           color="error"
           variant="contained"
+          onClick={onConfirm}
+          disabled={deleting}
         >
           {deleting ? "Deleting..." : "Delete"}
         </Button>
@@ -61,4 +61,4 @@ function DeleteDeliveryServiceDialog({
   );
 }
 
-export default DeleteDeliveryServiceDialog;
+export default ConfirmDeleteDialog;

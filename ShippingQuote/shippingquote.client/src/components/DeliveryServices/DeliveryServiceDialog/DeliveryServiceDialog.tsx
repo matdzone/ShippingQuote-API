@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import {
   Button,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   InputLabel,
   MenuItem,
   Select,
@@ -15,22 +16,17 @@ import {
   TextField,
 } from "@mui/material";
 
+import { Controller, useForm } from "react-hook-form";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+
 import type { CarrierResponse } from "../../../dtos/CarrierResponse.types";
 import type { DeliveryServiceResponse } from "../../../dtos/DeliveryServiceResponse.types";
-import type { DeliveryServiceType } from "../../../enums/DeliveryServiceType";
 
-interface DeliveryServiceFormValues {
-  carrierId: number;
-  name: string;
-  type: DeliveryServiceType;
-  maxWeightKg: number;
-  maxLengthCm: number;
-  maxWidthCm: number;
-  maxHeightCm: number;
-  minDeliveryDays: number;
-  maxDeliveryDays: number;
-  isActive: boolean;
-}
+import {
+  deliveryServiceSchema,
+  type DeliveryServiceFormValues,
+} from "./DeliveryServiceDialog.types";
 
 interface Props {
   open: boolean;
@@ -49,25 +45,34 @@ function DeliveryServiceDialog({
   onClose,
   onSubmit,
 }: Props) {
-  const [carrierId, setCarrierId] = useState<number | "">("");
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isValid },
+  } = useForm<DeliveryServiceFormValues>({
+    resolver: zodResolver(deliveryServiceSchema),
 
-  const [name, setName] = useState("");
+    mode: "onChange",
 
-  const [type, setType] = useState<DeliveryServiceType>("Courier");
+    defaultValues: {
+      carrierId: carriers[0]?.id ?? 0,
+      name: "",
+      type: "Courier",
 
-  const [maxWeightKg, setMaxWeightKg] = useState(1);
+      maxWeightKg: 1,
 
-  const [maxLengthCm, setMaxLengthCm] = useState(1);
+      maxLengthCm: 1,
+      maxWidthCm: 1,
+      maxHeightCm: 1,
 
-  const [maxWidthCm, setMaxWidthCm] = useState(1);
+      minDeliveryDays: 1,
+      maxDeliveryDays: 1,
 
-  const [maxHeightCm, setMaxHeightCm] = useState(1);
-
-  const [minDeliveryDays, setMinDeliveryDays] = useState(1);
-
-  const [maxDeliveryDays, setMaxDeliveryDays] = useState(1);
-
-  const [isActive, setIsActive] = useState(true);
+      isActive: true,
+    },
+  });
 
   useEffect(() => {
     if (!open) {
@@ -75,72 +80,46 @@ function DeliveryServiceDialog({
     }
 
     if (service) {
-      setCarrierId(service.carrierId);
-      setName(service.name);
-      setType(service.type);
+      reset({
+        carrierId: service.carrierId,
+        name: service.name,
+        type: service.type,
 
-      setMaxWeightKg(service.maxWeightKg);
-      setMaxLengthCm(service.maxLengthCm);
-      setMaxWidthCm(service.maxWidthCm);
-      setMaxHeightCm(service.maxHeightCm);
+        maxWeightKg: service.maxWeightKg,
 
-      setMinDeliveryDays(service.minDeliveryDays);
+        maxLengthCm: service.maxLengthCm,
+        maxWidthCm: service.maxWidthCm,
+        maxHeightCm: service.maxHeightCm,
 
-      setMaxDeliveryDays(service.maxDeliveryDays);
+        minDeliveryDays: service.minDeliveryDays,
+        maxDeliveryDays: service.maxDeliveryDays,
 
-      setIsActive(service.isActive);
+        isActive: service.isActive,
+      });
 
       return;
     }
 
-    setCarrierId(carriers[0]?.id ?? "");
-    setName("");
-    setType("Courier");
+    reset({
+      carrierId: carriers[0]?.id ?? 0,
+      name: "",
+      type: "Courier",
 
-    setMaxWeightKg(1);
-    setMaxLengthCm(1);
-    setMaxWidthCm(1);
-    setMaxHeightCm(1);
+      maxWeightKg: 1,
 
-    setMinDeliveryDays(1);
-    setMaxDeliveryDays(1);
+      maxLengthCm: 1,
+      maxWidthCm: 1,
+      maxHeightCm: 1,
 
-    setIsActive(true);
-  }, [open, service, carriers]);
+      minDeliveryDays: 1,
+      maxDeliveryDays: 1,
 
-  const invalidDeliveryWindow = minDeliveryDays > maxDeliveryDays;
-
-  const invalidDimensions =
-    maxWeightKg <= 0 || maxLengthCm <= 0 || maxWidthCm <= 0 || maxHeightCm <= 0;
-
-  const invalid =
-    carrierId === "" ||
-    !name.trim() ||
-    invalidDeliveryWindow ||
-    invalidDimensions;
-
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-
-    if (carrierId === "" || invalid) {
-      return;
-    }
-
-    await onSubmit({
-      carrierId,
-      name: name.trim(),
-      type,
-
-      maxWeightKg,
-      maxLengthCm,
-      maxWidthCm,
-      maxHeightCm,
-
-      minDeliveryDays,
-      maxDeliveryDays,
-
-      isActive,
+      isActive: true,
     });
+  }, [open, service, carriers, reset]);
+
+  async function submit(values: DeliveryServiceFormValues) {
+    await onSubmit(values);
   }
 
   return (
@@ -150,7 +129,7 @@ function DeliveryServiceDialog({
       fullWidth
       maxWidth="sm"
     >
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit(submit)} noValidate>
         <DialogTitle>
           {service ? "Edit delivery service" : "Add delivery service"}
         </DialogTitle>
@@ -163,60 +142,67 @@ function DeliveryServiceDialog({
             pt: "12px !important",
           }}
         >
-          <FormControl fullWidth required>
-            <InputLabel>Carrier</InputLabel>
+          <Controller
+            name="carrierId"
+            control={control}
+            render={({ field }) => (
+              <FormControl fullWidth error={Boolean(errors.carrierId)}>
+                <InputLabel>Carrier</InputLabel>
 
-            <Select
-              label="Carrier"
-              value={carrierId}
-              onChange={(event) => setCarrierId(Number(event.target.value))}
-            >
-              {carriers.map((carrier) => (
-                <MenuItem key={carrier.id} value={carrier.id}>
-                  {carrier.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+                <Select {...field} label="Carrier">
+                  {carriers.map((carrier) => (
+                    <MenuItem key={carrier.id} value={carrier.id}>
+                      {carrier.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+
+                {errors.carrierId && (
+                  <FormHelperText>{errors.carrierId.message}</FormHelperText>
+                )}
+              </FormControl>
+            )}
+          />
 
           <TextField
             label="Service name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
             fullWidth
-            slotProps={{
-              htmlInput: {
-                maxLength: 100,
-              },
-            }}
+            error={Boolean(errors.name)}
+            helperText={errors.name?.message}
+            {...register("name")}
           />
 
-          <FormControl fullWidth required>
-            <InputLabel>Service type</InputLabel>
+          <Controller
+            name="type"
+            control={control}
+            render={({ field }) => (
+              <FormControl fullWidth error={Boolean(errors.type)}>
+                <InputLabel>Service type</InputLabel>
 
-            <Select
-              label="Service type"
-              value={type}
-              onChange={(event) =>
-                setType(event.target.value as DeliveryServiceType)
-              }
-            >
-              <MenuItem value="ParcelLocker">Parcel locker</MenuItem>
+                <Select {...field} label="Service type">
+                  <MenuItem value="ParcelLocker">Parcel locker</MenuItem>
 
-              <MenuItem value="Courier">Courier</MenuItem>
+                  <MenuItem value="Courier">Courier</MenuItem>
 
-              <MenuItem value="PickupPoint">Pickup point</MenuItem>
-            </Select>
-          </FormControl>
+                  <MenuItem value="PickupPoint">Pickup point</MenuItem>
+                </Select>
+
+                {errors.type && (
+                  <FormHelperText>{errors.type.message}</FormHelperText>
+                )}
+              </FormControl>
+            )}
+          />
 
           <TextField
             label="Maximum weight (kg)"
             type="number"
-            value={maxWeightKg}
-            onChange={(event) => setMaxWeightKg(Number(event.target.value))}
-            required
             fullWidth
+            error={Boolean(errors.maxWeightKg)}
+            helperText={errors.maxWeightKg?.message}
+            {...register("maxWeightKg", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0.01,
@@ -228,10 +214,12 @@ function DeliveryServiceDialog({
           <TextField
             label="Maximum length (cm)"
             type="number"
-            value={maxLengthCm}
-            onChange={(event) => setMaxLengthCm(Number(event.target.value))}
-            required
             fullWidth
+            error={Boolean(errors.maxLengthCm)}
+            helperText={errors.maxLengthCm?.message}
+            {...register("maxLengthCm", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0.01,
@@ -243,10 +231,12 @@ function DeliveryServiceDialog({
           <TextField
             label="Maximum width (cm)"
             type="number"
-            value={maxWidthCm}
-            onChange={(event) => setMaxWidthCm(Number(event.target.value))}
-            required
             fullWidth
+            error={Boolean(errors.maxWidthCm)}
+            helperText={errors.maxWidthCm?.message}
+            {...register("maxWidthCm", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0.01,
@@ -258,10 +248,12 @@ function DeliveryServiceDialog({
           <TextField
             label="Maximum height (cm)"
             type="number"
-            value={maxHeightCm}
-            onChange={(event) => setMaxHeightCm(Number(event.target.value))}
-            required
             fullWidth
+            error={Boolean(errors.maxHeightCm)}
+            helperText={errors.maxHeightCm?.message}
+            {...register("maxHeightCm", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 0.01,
@@ -273,10 +265,12 @@ function DeliveryServiceDialog({
           <TextField
             label="Minimum delivery days"
             type="number"
-            value={minDeliveryDays}
-            onChange={(event) => setMinDeliveryDays(Number(event.target.value))}
-            required
             fullWidth
+            error={Boolean(errors.minDeliveryDays)}
+            helperText={errors.minDeliveryDays?.message}
+            {...register("minDeliveryDays", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 1,
@@ -288,16 +282,12 @@ function DeliveryServiceDialog({
           <TextField
             label="Maximum delivery days"
             type="number"
-            value={maxDeliveryDays}
-            onChange={(event) => setMaxDeliveryDays(Number(event.target.value))}
-            required
             fullWidth
-            error={invalidDeliveryWindow}
-            helperText={
-              invalidDeliveryWindow
-                ? "Maximum delivery days must be greater than or equal to minimum delivery days."
-                : undefined
-            }
+            error={Boolean(errors.maxDeliveryDays)}
+            helperText={errors.maxDeliveryDays?.message}
+            {...register("maxDeliveryDays", {
+              valueAsNumber: true,
+            })}
             slotProps={{
               htmlInput: {
                 min: 1,
@@ -307,14 +297,20 @@ function DeliveryServiceDialog({
           />
 
           {service && (
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={isActive}
-                  onChange={(event) => setIsActive(event.target.checked)}
+            <Controller
+              name="isActive"
+              control={control}
+              render={({ field }) => (
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={field.value}
+                      onChange={(_, checked) => field.onChange(checked)}
+                    />
+                  }
+                  label="Active"
                 />
-              }
-              label="Active"
+              )}
             />
           )}
         </DialogContent>
@@ -332,7 +328,7 @@ function DeliveryServiceDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || invalid}
+            disabled={saving || !isValid || carriers.length === 0}
           >
             {saving ? "Saving..." : service ? "Save changes" : "Create"}
           </Button>

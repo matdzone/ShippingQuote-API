@@ -1,24 +1,24 @@
 import { Link, useNavigate } from "react-router-dom";
-import { LockKeyhole, Mail } from "lucide-react";
 
-import { useForm, type SubmitHandler } from "react-hook-form";
+import { LockKeyhole, Mail } from "lucide-react";
 
 import { useMutation } from "@tanstack/react-query";
 
-import { register as registerRequest } from "../../../api/auth";
+import { useForm } from "react-hook-form";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+
+import { register as registerUser } from "../../../api/auth";
 
 import { ROUTES } from "../../../constants/routes";
+
 import { useSnackbar } from "../../../hooks/useSnackbar";
 
 import AuthShell from "../AuthShell";
 
-import styles from "./Register.module.css";
+import { registerSchema, type RegisterFormValues } from "./Register.types";
 
-type RegisterFormValues = {
-  email: string;
-  password: string;
-  confirmPassword: string;
-};
+import styles from "../AuthForm.module.css";
 
 function Register() {
   const navigate = useNavigate();
@@ -28,24 +28,24 @@ function Register() {
   const {
     register,
     handleSubmit,
-    watch,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm<RegisterFormValues>({
+    resolver: zodResolver(registerSchema),
+
+    mode: "onChange",
+
     defaultValues: {
       email: "",
       password: "",
       confirmPassword: "",
     },
-    mode: "onBlur",
   });
 
-  const password = watch("password");
-
   const registerMutation = useMutation({
-    mutationFn: registerRequest,
+    mutationFn: registerUser,
 
     onSuccess: () => {
-      addSuccessSnack("Account created successfully. You can now sign in.");
+      addSuccessSnack("Account created successfully.");
 
       navigate(ROUTES.login, {
         replace: true,
@@ -59,54 +59,44 @@ function Register() {
     },
   });
 
-  const onSubmit: SubmitHandler<RegisterFormValues> = async (values) => {
-    await registerMutation.mutateAsync({
+  function submit(values: RegisterFormValues) {
+    registerMutation.mutate({
       email: values.email,
       password: values.password,
     });
-  };
+  }
 
   return (
     <AuthShell>
-      <div className={styles.formContainer}>
+      <form className={styles.form} onSubmit={handleSubmit(submit)} noValidate>
         <div className={styles.heading}>
           <h1>Create your account</h1>
 
-          <p>Register to start managing your delivery options.</p>
+          <p>Create an account to start using ShippingQuote.</p>
         </div>
 
-        <form
-          className={styles.form}
-          onSubmit={handleSubmit(onSubmit)}
-          noValidate
-        >
+        <div className={styles.fields}>
           <div className={styles.field}>
             <label htmlFor="email">Email address</label>
 
             <div
               className={`${styles.inputWrapper} ${
-                errors.email ? styles.invalid : ""
+                errors.email ? styles.inputWrapperError : ""
               }`}
             >
-              <Mail size={18} />
+              <Mail size={17} />
 
               <input
                 id="email"
                 type="email"
                 autoComplete="email"
                 placeholder="you@example.com"
-                {...register("email", {
-                  required: "Email address is required.",
-                  pattern: {
-                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                    message: "Enter a valid email address.",
-                  },
-                })}
+                {...register("email")}
               />
             </div>
 
             {errors.email && (
-              <span className={styles.error}>{errors.email.message}</span>
+              <p className={styles.error}>{errors.email.message}</p>
             )}
           </div>
 
@@ -115,28 +105,22 @@ function Register() {
 
             <div
               className={`${styles.inputWrapper} ${
-                errors.password ? styles.invalid : ""
+                errors.password ? styles.inputWrapperError : ""
               }`}
             >
-              <LockKeyhole size={18} />
+              <LockKeyhole size={17} />
 
               <input
                 id="password"
                 type="password"
                 autoComplete="new-password"
                 placeholder="Create a password"
-                {...register("password", {
-                  required: "Password is required.",
-                  minLength: {
-                    value: 8,
-                    message: "Password must contain at least 8 characters.",
-                  },
-                })}
+                {...register("password")}
               />
             </div>
 
             {errors.password && (
-              <span className={styles.error}>{errors.password.message}</span>
+              <p className={styles.error}>{errors.password.message}</p>
             )}
           </div>
 
@@ -145,46 +129,40 @@ function Register() {
 
             <div
               className={`${styles.inputWrapper} ${
-                errors.confirmPassword ? styles.invalid : ""
+                errors.confirmPassword ? styles.inputWrapperError : ""
               }`}
             >
-              <LockKeyhole size={18} />
+              <LockKeyhole size={17} />
 
               <input
                 id="confirmPassword"
                 type="password"
                 autoComplete="new-password"
                 placeholder="Repeat your password"
-                {...register("confirmPassword", {
-                  required: "Confirm your password.",
-                  validate: (value) =>
-                    value === password || "Passwords do not match.",
-                })}
+                {...register("confirmPassword")}
               />
             </div>
 
             {errors.confirmPassword && (
-              <span className={styles.error}>
-                {errors.confirmPassword.message}
-              </span>
+              <p className={styles.error}>{errors.confirmPassword.message}</p>
             )}
           </div>
+        </div>
 
-          <button
-            type="submit"
-            className={styles.submitButton}
-            disabled={registerMutation.isPending}
-          >
-            {registerMutation.isPending
-              ? "Creating account..."
-              : "Create account"}
-          </button>
-        </form>
+        <button
+          type="submit"
+          className={styles.submitButton}
+          disabled={registerMutation.isPending || !isValid}
+        >
+          {registerMutation.isPending
+            ? "Creating account..."
+            : "Create account"}
+        </button>
 
-        <p className={styles.switchPage}>
+        <p className={styles.footer}>
           Already have an account? <Link to={ROUTES.login}>Sign in</Link>
         </p>
-      </div>
+      </form>
     </AuthShell>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
 
+import ErrorScreen from "../Shared/ErrorScreen";
+
 import {
   IconButton,
   MenuItem,
@@ -26,45 +28,35 @@ import {
 
 import { getCarriers } from "../../api/carriers";
 
+import { queryKeys } from "../../constants/queryKeys";
+
 import type { DeliveryServiceResponse } from "../../dtos/DeliveryServiceResponse.types";
 import type { DeliveryServiceType } from "../../enums/DeliveryServiceType";
 
 import { useSnackbar } from "../../hooks/useSnackbar";
+
 import { getRole } from "../../utils/auth";
+import { canManageShipping } from "../../utils/permissions";
 
 import LoadingSpinner from "../Shared/LoadingSpinner/LoadingSpinner";
 
 import DeliveryServiceDialog from "./DeliveryServiceDialog";
-import DeleteDeliveryServiceDialog from "./DeleteDeliveryServiceDialog";
+import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+
+import type { DeliveryServiceFormValues } from "./DeliveryServiceDialog/DeliveryServiceDialog.types";
 
 import styles from "./DeliveryServices.module.css";
 
 const PAGE_SIZE = 5;
 
-type DeliveryServiceFormValues = {
-  carrierId: number;
-  name: string;
-  type: DeliveryServiceType;
-
-  maxWeightKg: number;
-
-  maxLengthCm: number;
-  maxWidthCm: number;
-  maxHeightCm: number;
-
-  minDeliveryDays: number;
-  maxDeliveryDays: number;
-
-  isActive: boolean;
-};
-
 function DeliveryServices() {
   const queryClient = useQueryClient();
+
+  const { addErrorSnack, addSuccessSnack } = useSnackbar();
 
   const [page, setPage] = useState(1);
 
   const [carrierId, setCarrierId] = useState<number | "">("");
-
   const [type, setType] = useState<DeliveryServiceType | "">("");
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -75,22 +67,22 @@ function DeliveryServices() {
   const [deleteTarget, setDeleteTarget] =
     useState<DeliveryServiceResponse | null>(null);
 
-  const role = getRole();
+  const canManage = canManageShipping(getRole());
 
-  const canManage = role === "Administrator" || role === "CarrierManager";
+  const selectedCarrierId = carrierId === "" ? undefined : carrierId;
 
-  const { addErrorSnack, addSuccessSnack } = useSnackbar();
+  const selectedType = type === "" ? undefined : type;
 
   const { data, isPending, isFetching, isError, error } = useQuery({
-    queryKey: ["delivery-services", page, carrierId, type],
+    queryKey: queryKeys.deliveryServices.list(
+      page,
+      PAGE_SIZE,
+      selectedCarrierId,
+      selectedType,
+    ),
 
     queryFn: () =>
-      getDeliveryServices(
-        page,
-        PAGE_SIZE,
-        carrierId === "" ? undefined : carrierId,
-        type === "" ? undefined : type,
-      ),
+      getDeliveryServices(page, PAGE_SIZE, selectedCarrierId, selectedType),
 
     placeholderData: keepPreviousData,
   });
@@ -100,7 +92,7 @@ function DeliveryServices() {
     isError: carriersError,
     error: carriersQueryError,
   } = useQuery({
-    queryKey: ["carriers", "delivery-services"],
+    queryKey: queryKeys.carriers.lookup,
 
     queryFn: () => getCarriers(1, 100, ""),
 
@@ -133,19 +125,32 @@ function DeliveryServices() {
     );
   }, [carriersError, carriersQueryError, addErrorSnack]);
 
+  async function invalidateDeliveryData() {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.deliveryServices.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.pricingRules.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.dashboard,
+      }),
+    ]);
+  }
+
+  function handleCloseDialog() {
+    setDialogOpen(false);
+    setEditingService(null);
+  }
+
   const createMutation = useMutation({
     mutationFn: createDeliveryService,
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["delivery-services"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidateDeliveryData();
 
       addSuccessSnack("Delivery service created successfully.");
 
@@ -178,32 +183,17 @@ function DeliveryServices() {
         maxWeightKg: values.maxWeightKg,
 
         maxLengthCm: values.maxLengthCm,
-
         maxWidthCm: values.maxWidthCm,
-
         maxHeightCm: values.maxHeightCm,
 
         minDeliveryDays: values.minDeliveryDays,
-
         maxDeliveryDays: values.maxDeliveryDays,
 
         isActive: values.isActive,
       }),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["delivery-services"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["pricing-rules"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidateDeliveryData();
 
       addSuccessSnack("Delivery service updated successfully.");
 
@@ -232,19 +222,7 @@ function DeliveryServices() {
         setPage((current) => Math.max(1, current - 1));
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["delivery-services"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["pricing-rules"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidateDeliveryData();
 
       addSuccessSnack("Delivery service deleted successfully.");
     },
@@ -258,10 +236,27 @@ function DeliveryServices() {
     },
   });
 
-  function getCarrierName(id: number) {
+  function getCarrierName(carrierId: number) {
     return (
-      carriers.find((carrier) => carrier.id === id)?.name ?? `Carrier #${id}`
+      carriers.find((carrier) => carrier.id === carrierId)?.name ??
+      `Carrier #${carrierId}`
     );
+  }
+
+  function formatServiceType(serviceType: DeliveryServiceType) {
+    switch (serviceType) {
+      case "ParcelLocker":
+        return "Parcel locker";
+
+      case "PickupPoint":
+        return "Pickup point";
+
+      case "Courier":
+        return "Courier";
+
+      default:
+        return serviceType;
+    }
   }
 
   function handleCreate() {
@@ -272,11 +267,6 @@ function DeliveryServices() {
   function handleEdit(service: DeliveryServiceResponse) {
     setEditingService(service);
     setDialogOpen(true);
-  }
-
-  function handleCloseDialog() {
-    setDialogOpen(false);
-    setEditingService(null);
   }
 
   async function handleSave(values: DeliveryServiceFormValues): Promise<void> {
@@ -293,19 +283,15 @@ function DeliveryServices() {
       carrierId: values.carrierId,
 
       name: values.name,
-
       type: values.type,
 
       maxWeightKg: values.maxWeightKg,
 
       maxLengthCm: values.maxLengthCm,
-
       maxWidthCm: values.maxWidthCm,
-
       maxHeightCm: values.maxHeightCm,
 
       minDeliveryDays: values.minDeliveryDays,
-
       maxDeliveryDays: values.maxDeliveryDays,
     });
   }
@@ -318,12 +304,22 @@ function DeliveryServices() {
     await deleteMutation.mutateAsync(deleteTarget.id);
   }
 
+  function handleCarrierFilterChange(value: number | "") {
+    setCarrierId(value);
+    setPage(1);
+  }
+
+  function handleTypeFilterChange(value: DeliveryServiceType | "") {
+    setType(value);
+    setPage(1);
+  }
+
   if (isPending) {
     return <LoadingSpinner />;
   }
 
   if (isError || !data) {
-    return <p className="error-message">Unable to load delivery services.</p>;
+    return <ErrorScreen message="Unable to load delivery services." />;
   }
 
   return (
@@ -352,11 +348,9 @@ function DeliveryServices() {
           size="small"
           displayEmpty
           value={carrierId}
-          onChange={(event) => {
-            setCarrierId(event.target.value as number | "");
-
-            setPage(1);
-          }}
+          onChange={(event) =>
+            handleCarrierFilterChange(event.target.value as number | "")
+          }
           sx={{
             minWidth: 190,
             backgroundColor: "#ffffff",
@@ -375,11 +369,11 @@ function DeliveryServices() {
           size="small"
           displayEmpty
           value={type}
-          onChange={(event) => {
-            setType(event.target.value as DeliveryServiceType | "");
-
-            setPage(1);
-          }}
+          onChange={(event) =>
+            handleTypeFilterChange(
+              event.target.value as DeliveryServiceType | "",
+            )
+          }
           sx={{
             minWidth: 190,
             backgroundColor: "#ffffff",
@@ -431,7 +425,7 @@ function DeliveryServices() {
 
                   <td>{getCarrierName(service.carrierId)}</td>
 
-                  <td>{service.type}</td>
+                  <td>{formatServiceType(service.type)}</td>
 
                   <td>{service.maxWeightKg} kg</td>
 
@@ -514,8 +508,14 @@ function DeliveryServices() {
             onSubmit={handleSave}
           />
 
-          <DeleteDeliveryServiceDialog
-            service={deleteTarget}
+          <ConfirmDeleteDialog
+            open={deleteTarget !== null}
+            title="Delete delivery service?"
+            description={
+              deleteTarget
+                ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
+                : ""
+            }
             deleting={deleteMutation.isPending}
             onClose={() => setDeleteTarget(null)}
             onConfirm={handleDelete}

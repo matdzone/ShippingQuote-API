@@ -1,9 +1,9 @@
-import { useDeferredValue, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
 
 import { IconButton, Pagination, Tooltip } from "@mui/material";
-
+import ErrorScreen from "../Shared/ErrorScreen";
 import {
   keepPreviousData,
   useMutation,
@@ -18,27 +18,37 @@ import {
   updateCarrier,
 } from "../../api/carriers";
 
+import { queryKeys } from "../../constants/queryKeys";
+
 import type { CarrierResponse } from "../../dtos/CarrierResponse.types";
-import type { CarrierUpdateRequest } from "../../dtos/CarrierUpdateRequest.types";
 
 import { useSnackbar } from "../../hooks/useSnackbar";
+
 import { getRole } from "../../utils/auth";
+import { formatDate } from "../../utils/formatters";
+import { canManageCarriers } from "../../utils/permissions";
 
 import LoadingSpinner from "../Shared/LoadingSpinner/LoadingSpinner";
+
 import CarrierDialog from "./CarrierDialog";
-import DeleteCarrierDialog from "./DeleteCarrierDialog";
+import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+
+import type { CarrierFormValues } from "./CarrierDialog/CarrierDialog.types";
 
 import styles from "./Carriers.module.css";
 
 const PAGE_SIZE = 5;
+const SEARCH_DELAY_MS = 300;
 
 function Carriers() {
   const queryClient = useQueryClient();
 
-  const [search, setSearch] = useState("");
-  const deferredSearch = useDeferredValue(search);
+  const { addErrorSnack, addSuccessSnack } = useSnackbar();
 
   const [page, setPage] = useState(1);
+
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -50,26 +60,24 @@ function Carriers() {
     null,
   );
 
-  const role = getRole();
-  const canManage = role === "Administrator";
+  const canManage = canManageCarriers(getRole());
 
-  const { addErrorSnack, addSuccessSnack } = useSnackbar();
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, SEARCH_DELAY_MS);
 
-  /*
-   * Server data
-   */
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
   const { data, isPending, isFetching, isError, error } = useQuery({
-    queryKey: ["carriers", page, deferredSearch],
+    queryKey: queryKeys.carriers.list(page, PAGE_SIZE, debouncedSearch),
 
-    queryFn: () => getCarriers(page, PAGE_SIZE, deferredSearch),
+    queryFn: () => getCarriers(page, PAGE_SIZE, debouncedSearch),
 
     placeholderData: keepPreviousData,
   });
 
-  /*
-   * Show API loading errors through our
-   * existing snackbar system.
-   */
   useEffect(() => {
     if (!isError) {
       return;
@@ -80,22 +88,36 @@ function Carriers() {
     );
   }, [isError, error, addErrorSnack]);
 
-  /*
-   * Create
-   */
+  async function invalidateCarrierData() {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.carriers.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.deliveryServices.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.pricingRules.all,
+      }),
+
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.dashboard,
+      }),
+    ]);
+  }
+
+  function handleCloseDialog() {
+    setDialogOpen(false);
+    setEditingCarrier(null);
+  }
+
   const createMutation = useMutation({
     mutationFn: createCarrier,
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["carriers"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidateCarrierData();
 
       addSuccessSnack("Carrier created successfully.");
 
@@ -111,22 +133,19 @@ function Carriers() {
     },
   });
 
-  /*
-   * Update
-   */
   const updateMutation = useMutation({
-    mutationFn: ({
-      id,
-      request,
-    }: {
-      id: number;
-      request: CarrierUpdateRequest;
-    }) => updateCarrier(id, request),
+    mutationFn: ({ id, values }: { id: number; values: CarrierFormValues }) =>
+      updateCarrier(id, {
+        name: values.name,
+        code: values.code,
+
+        description: values.description || null,
+
+        isActive: values.isActive,
+      }),
 
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["carriers"],
-      });
+      await invalidateCarrierData();
 
       addSuccessSnack("Carrier updated successfully.");
 
@@ -142,9 +161,6 @@ function Carriers() {
     },
   });
 
-  /*
-   * Delete
-   */
   const deleteMutation = useMutation({
     mutationFn: deleteCarrier,
 
@@ -158,15 +174,7 @@ function Carriers() {
         setPage((current) => Math.max(1, current - 1));
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["carriers"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["dashboard"],
-        }),
-      ]);
+      await invalidateCarrierData();
 
       addSuccessSnack("Carrier deleted successfully.");
     },
@@ -195,26 +203,11 @@ function Carriers() {
     setDialogOpen(true);
   }
 
-  function handleCloseDialog() {
-    setDialogOpen(false);
-    setEditingCarrier(null);
-  }
-
-  async function handleSave(values: {
-    name: string;
-    code: string;
-    description: string;
-    isActive: boolean;
-  }): Promise<void> {
+  async function handleSave(values: CarrierFormValues): Promise<void> {
     if (editingCarrier) {
       await updateMutation.mutateAsync({
         id: editingCarrier.id,
-        request: {
-          name: values.name,
-          code: values.code,
-          description: values.description || undefined,
-          isActive: values.isActive,
-        },
+        values,
       });
 
       return;
@@ -223,7 +216,8 @@ function Carriers() {
     await createMutation.mutateAsync({
       name: values.name,
       code: values.code,
-      description: values.description || undefined,
+
+      description: values.description || null,
     });
   }
 
@@ -238,9 +232,11 @@ function Carriers() {
   if (isPending) {
     return <LoadingSpinner />;
   }
+
   if (isError || !data) {
-    return <p className="error-message">Unable to load carriers.</p>;
+    return <ErrorScreen message="Unable to load carriers." />;
   }
+
   return (
     <div className={styles.page}>
       <div className={styles.heading}>
@@ -274,7 +270,9 @@ function Carriers() {
           />
         </div>
 
-        {isFetching && <span className={styles.searching}>Updating...</span>}
+        {isFetching && !isPending && (
+          <span className={styles.searching}>Updating...</span>
+        )}
       </div>
 
       <div className={styles.tableContainer}>
@@ -320,7 +318,7 @@ function Carriers() {
                     </span>
                   </td>
 
-                  <td>{new Date(carrier.createdAt).toLocaleDateString()}</td>
+                  <td>{formatDate(carrier.createdAt)}</td>
 
                   {canManage && (
                     <td className={styles.actions}>
@@ -381,8 +379,14 @@ function Carriers() {
             onSubmit={handleSave}
           />
 
-          <DeleteCarrierDialog
-            carrier={deleteTarget}
+          <ConfirmDeleteDialog
+            open={deleteTarget !== null}
+            title="Delete carrier?"
+            description={
+              deleteTarget
+                ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
+                : ""
+            }
             deleting={deleteMutation.isPending}
             onClose={() => setDeleteTarget(null)}
             onConfirm={handleDelete}
