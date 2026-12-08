@@ -75,10 +75,13 @@ namespace ShippingQuote.Server.Services
 				AccessToken = accessToken.Token,
 				RefreshToken = refreshToken,
 				AccessTokenExpiresAt = accessToken.ExpiresAt,
+
 				UserId = user.Id,
 				Email = user.Email,
 				Role = user.Role.ToString(),
+				CarrierId = user.CarrierId
 			};
+
 			return response;
 		}
 		public async Task<AuthResponseDto?> RefreshAsync(RefreshTokenRequestDto dto)
@@ -122,7 +125,8 @@ namespace ShippingQuote.Server.Services
 				AccessTokenExpiresAt = accessToken.ExpiresAt,
 				UserId = storedToken.User.Id,
 				Email = storedToken.User.Email,
-				Role = storedToken.User.Role.ToString()
+				Role = storedToken.User.Role.ToString(),
+				CarrierId = storedToken.User.CarrierId
 			};
 		}
 		public async Task<bool> LogoutAsync(RefreshTokenRequestDto dto)

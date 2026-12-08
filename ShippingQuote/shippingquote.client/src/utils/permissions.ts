@@ -1,20 +1,26 @@
-export function canManageCarriers(
-  role: string | null,
-) {
+export function canManageCarriers(role: string | null) {
   return role === "Administrator";
 }
 
-export function canManageShipping(
+export function canManageShipping(role: string | null) {
+  return role === "Administrator" || role === "CarrierManager";
+}
+
+export function isAdministrator(role: string | null) {
+  return role === "Administrator";
+}
+export function canManageCarrierResource(
   role: string | null,
+  userCarrierId: number | null,
+  resourceCarrierId: number,
 ) {
+  if (role === "Administrator") {
+    return true;
+  }
+
   return (
-    role === "Administrator" ||
-    role === "CarrierManager"
+    role === "CarrierManager" &&
+    userCarrierId !== null &&
+    userCarrierId === resourceCarrierId
   );
-}
-
-export function isAdministrator(
-  role: string | null,
-) {
-  return role === "Administrator";
 }

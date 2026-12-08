@@ -1,24 +1,37 @@
 import type { ReactNode } from "react";
 
-import Sidebar from "../../AppShell/Sidebar";
+import shippingHero from "../../../assets/shipping-hero.svg";
 
 import styles from "./AuthShell.module.css";
 
-interface Props {
+type AuthShellProps = {
   children: ReactNode;
-}
+};
 
-function AuthShell({ children }: Props) {
+function AuthShell({ children }: AuthShellProps) {
   return (
-    <div className={styles.shell}>
-      <Sidebar showAccountActions={false} />
+    <main className={styles.page}>
+      <section className={styles.formSide}>{children}</section>
 
-      <main className={styles.main}>
-        <div className={styles.content}>
-          {children}
+      <section className={styles.visualSide}>
+        <div className={styles.visualContent}>
+          <img
+            src={shippingHero}
+            alt="Parcel delivery illustration"
+            className={styles.heroImage}
+          />
+
+          <div className={styles.visualText}>
+            <h2>Shipping made simple</h2>
+
+            <p>
+              Compare carriers, delivery services and pricing rules in one
+              place.
+            </p>
+          </div>
         </div>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 

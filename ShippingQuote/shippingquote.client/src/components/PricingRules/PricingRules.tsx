@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { BadgeDollarSign, Pencil, Plus, Trash2 } from "lucide-react";
-import ErrorScreen from "../Shared/ErrorScreen";
+import { Euro, Pencil, Plus, Trash2 } from "lucide-react";
+
 import {
   IconButton,
   MenuItem,
@@ -32,16 +32,21 @@ import type { PricingRuleResponse } from "../../dtos/PricingRuleResponse.types";
 
 import { useSnackbar } from "../../hooks/useSnackbar";
 
-import { getRole } from "../../utils/auth";
+import { getCarrierId, getRole } from "../../utils/auth";
 
 import { formatCurrency, formatDate } from "../../utils/formatters";
 
-import { canManageShipping } from "../../utils/permissions";
+import {
+  canManageCarrierResource,
+  canManageShipping,
+  isAdministrator,
+} from "../../utils/permissions";
 
+import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+import ErrorScreen from "../Shared/ErrorScreen";
 import LoadingSpinner from "../Shared/LoadingSpinner/LoadingSpinner";
 
 import PricingRuleDialog from "./PricingRuleDialog";
-import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
 
 import type { PricingRuleFormValues } from "./PricingRuleDialog/PricingRuleDialog.types";
 
@@ -72,7 +77,10 @@ function PricingRules() {
     null,
   );
 
-  const canManage = canManageShipping(getRole());
+  const role = getRole();
+  const userCarrierId = getCarrierId();
+
+  const canManage = canManageShipping(role);
 
   const selectedDeliveryServiceId =
     deliveryServiceId === "" ? undefined : deliveryServiceId;
@@ -111,6 +119,15 @@ function PricingRules() {
   });
 
   const deliveryServices = servicesData?.items ?? [];
+
+  const manageableDeliveryServices = isAdministrator(role)
+    ? deliveryServices
+    : deliveryServices.filter((service) => service.carrierId === userCarrierId);
+
+  const canCreateRule =
+    manageableDeliveryServices.length > 0 &&
+    (isAdministrator(role) ||
+      (role === "CarrierManager" && userCarrierId !== null));
 
   useEffect(() => {
     if (!isError) {
@@ -321,7 +338,7 @@ function PricingRules() {
           <p>Configure weight-based shipping prices and validity periods.</p>
         </div>
 
-        {canManage && (
+        {canCreateRule && (
           <button
             type="button"
             className={styles.createButton}
@@ -397,70 +414,90 @@ function PricingRules() {
 
           <tbody>
             {data.items.length > 0 ? (
-              data.items.map((rule) => (
-                <tr key={rule.id}>
-                  <td>
-                    <div className={styles.rule}>
-                      <div className={styles.ruleIcon}>
-                        <BadgeDollarSign size={18} />
+              data.items.map((rule) => {
+                const service = deliveryServices.find(
+                  (service) => service.id === rule.deliveryServiceId,
+                );
+
+                const canManageRule =
+                  service !== undefined &&
+                  canManageCarrierResource(
+                    role,
+                    userCarrierId,
+                    service.carrierId,
+                  );
+
+                return (
+                  <tr key={rule.id}>
+                    <td>
+                      <div className={styles.rule}>
+                        <div className={styles.ruleIcon}>
+                          <Euro size={18} />
+                        </div>
+
+                        <strong>
+                          {getServiceName(rule.deliveryServiceId)}
+                        </strong>
                       </div>
-
-                      <strong>{getServiceName(rule.deliveryServiceId)}</strong>
-                    </div>
-                  </td>
-
-                  <td>
-                    {rule.minWeightKg}–{rule.maxWeightKg} kg
-                  </td>
-
-                  <td>{formatCurrency(rule.price)}</td>
-
-                  <td>
-                    {rule.freeFromOrderValue == null
-                      ? "—"
-                      : formatCurrency(rule.freeFromOrderValue)}
-                  </td>
-
-                  <td>{formatDate(rule.validFrom)}</td>
-
-                  <td>
-                    {rule.validTo ? formatDate(rule.validTo) : "No expiry"}
-                  </td>
-
-                  <td>
-                    <span
-                      className={
-                        rule.isActive ? styles.active : styles.inactive
-                      }
-                    >
-                      {rule.isActive ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-
-                  {canManage && (
-                    <td className={styles.actions}>
-                      <Tooltip title="Edit pricing rule">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleEdit(rule)}
-                        >
-                          <Pencil size={17} />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Delete pricing rule">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => setDeleteTarget(rule)}
-                        >
-                          <Trash2 size={17} />
-                        </IconButton>
-                      </Tooltip>
                     </td>
-                  )}
-                </tr>
-              ))
+
+                    <td>
+                      {rule.minWeightKg}–{rule.maxWeightKg} kg
+                    </td>
+
+                    <td>{formatCurrency(rule.price)}</td>
+
+                    <td>
+                      {rule.freeFromOrderValue == null
+                        ? "—"
+                        : formatCurrency(rule.freeFromOrderValue)}
+                    </td>
+
+                    <td>{formatDate(rule.validFrom)}</td>
+
+                    <td>
+                      {rule.validTo ? formatDate(rule.validTo) : "No expiry"}
+                    </td>
+
+                    <td>
+                      <span
+                        className={
+                          rule.isActive ? styles.active : styles.inactive
+                        }
+                      >
+                        {rule.isActive ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+
+                    {canManage && (
+                      <td className={styles.actions}>
+                        {canManageRule && (
+                          <>
+                            <Tooltip title="Edit pricing rule">
+                              <IconButton
+                                size="small"
+                                onClick={() => handleEdit(rule)}
+                              >
+                                <Pencil size={17} />
+                              </IconButton>
+                            </Tooltip>
+
+                            <Tooltip title="Delete pricing rule">
+                              <IconButton
+                                size="small"
+                                color="error"
+                                onClick={() => setDeleteTarget(rule)}
+                              >
+                                <Trash2 size={17} />
+                              </IconButton>
+                            </Tooltip>
+                          </>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
             ) : (
               <tr>
                 <td colSpan={canManage ? 8 : 7} className={styles.emptyState}>
@@ -491,7 +528,7 @@ function PricingRules() {
           <PricingRuleDialog
             open={dialogOpen}
             rule={editingRule}
-            deliveryServices={deliveryServices}
+            deliveryServices={manageableDeliveryServices}
             saving={createMutation.isPending || updateMutation.isPending}
             onClose={handleCloseDialog}
             onSubmit={handleSave}

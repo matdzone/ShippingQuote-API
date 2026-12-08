@@ -3,17 +3,22 @@ import type { AuthResponse } from "../dtos/AuthResponse.types";
 export function saveAuth(auth: AuthResponse) {
   localStorage.setItem("accessToken", auth.accessToken);
   localStorage.setItem("refreshToken", auth.refreshToken);
-  localStorage.setItem("role", auth.role);
   localStorage.setItem("email", auth.email);
-  localStorage.setItem("userId", auth.userId.toString());
+  localStorage.setItem("role", auth.role);
+
+  if (auth.carrierId != null) {
+    localStorage.setItem("carrierId", auth.carrierId.toString());
+  } else {
+    localStorage.removeItem("carrierId");
+  }
 }
 
 export function clearAuth() {
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
-  localStorage.removeItem("role");
   localStorage.removeItem("email");
-  localStorage.removeItem("userId");
+  localStorage.removeItem("role");
+  localStorage.removeItem("carrierId");
 }
 
 export function isAuthenticated() {
@@ -30,4 +35,15 @@ export function getEmail() {
 
 export function getRefreshToken() {
   return localStorage.getItem("refreshToken");
+}
+export function getCarrierId(): number | null {
+  const carrierId = localStorage.getItem("carrierId");
+
+  if (!carrierId) {
+    return null;
+  }
+
+  const parsed = Number(carrierId);
+
+  return Number.isNaN(parsed) ? null : parsed;
 }

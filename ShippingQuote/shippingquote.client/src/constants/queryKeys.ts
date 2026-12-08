@@ -4,11 +4,7 @@ export const queryKeys = {
   carriers: {
     all: ["carriers"] as const,
 
-    list: (
-      page: number,
-      pageSize: number,
-      search: string,
-    ) =>
+    list: (page: number, pageSize: number, search: string) =>
       ["carriers", { page, pageSize, search }] as const,
 
     lookup: ["carriers", "lookup"] as const,
@@ -17,16 +13,8 @@ export const queryKeys = {
   deliveryServices: {
     all: ["delivery-services"] as const,
 
-    list: (
-      page: number,
-      pageSize: number,
-      carrierId?: number,
-      type?: string,
-    ) =>
-      [
-        "delivery-services",
-        { page, pageSize, carrierId, type },
-      ] as const,
+    list: (page: number, pageSize: number, carrierId?: number, type?: string) =>
+      ["delivery-services", { page, pageSize, carrierId, type }] as const,
 
     lookup: ["delivery-services", "lookup"] as const,
   },
@@ -47,6 +35,16 @@ export const queryKeys = {
           pageSize,
           deliveryServiceId,
           isActive,
+        },
+      ] as const,
+
+    byService: (carrierId: number, serviceId: number) =>
+      [
+        "pricing-rules",
+        "by-service",
+        {
+          carrierId,
+          serviceId,
         },
       ] as const,
   },

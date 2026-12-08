@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Boxes, Pencil, Plus, Trash2 } from "lucide-react";
-
-import ErrorScreen from "../Shared/ErrorScreen";
+import { Boxes, Euro, Pencil, Plus, Trash2 } from "lucide-react";
 
 import {
   IconButton,
@@ -35,13 +33,20 @@ import type { DeliveryServiceType } from "../../enums/DeliveryServiceType";
 
 import { useSnackbar } from "../../hooks/useSnackbar";
 
-import { getRole } from "../../utils/auth";
-import { canManageShipping } from "../../utils/permissions";
+import { getCarrierId, getRole } from "../../utils/auth";
 
+import {
+  canManageCarrierResource,
+  canManageShipping,
+  isAdministrator,
+} from "../../utils/permissions";
+
+import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+import ErrorScreen from "../Shared/ErrorScreen";
 import LoadingSpinner from "../Shared/LoadingSpinner/LoadingSpinner";
 
 import DeliveryServiceDialog from "./DeliveryServiceDialog";
-import ConfirmDeleteDialog from "../Shared/ConfirmDeleteDialog";
+import ServicePricingRulesDialog from "./ServicePricingRulesDialog";
 
 import type { DeliveryServiceFormValues } from "./DeliveryServiceDialog/DeliveryServiceDialog.types";
 
@@ -57,6 +62,7 @@ function DeliveryServices() {
   const [page, setPage] = useState(1);
 
   const [carrierId, setCarrierId] = useState<number | "">("");
+
   const [type, setType] = useState<DeliveryServiceType | "">("");
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -67,7 +73,17 @@ function DeliveryServices() {
   const [deleteTarget, setDeleteTarget] =
     useState<DeliveryServiceResponse | null>(null);
 
-  const canManage = canManageShipping(getRole());
+  const [pricingRulesService, setPricingRulesService] =
+    useState<DeliveryServiceResponse | null>(null);
+
+  const role = getRole();
+  const userCarrierId = getCarrierId();
+
+  const canManage = canManageShipping(role);
+
+  const canCreateService =
+    isAdministrator(role) ||
+    (role === "CarrierManager" && userCarrierId !== null);
 
   const selectedCarrierId = carrierId === "" ? undefined : carrierId;
 
@@ -100,6 +116,10 @@ function DeliveryServices() {
   });
 
   const carriers = carriersData?.items ?? [];
+
+  const manageableCarriers = isAdministrator(role)
+    ? carriers
+    : carriers.filter((carrier) => carrier.id === userCarrierId);
 
   useEffect(() => {
     if (!isError) {
@@ -178,15 +198,19 @@ function DeliveryServices() {
         carrierId: values.carrierId,
 
         name: values.name,
+
         type: values.type,
 
         maxWeightKg: values.maxWeightKg,
 
         maxLengthCm: values.maxLengthCm,
+
         maxWidthCm: values.maxWidthCm,
+
         maxHeightCm: values.maxHeightCm,
 
         minDeliveryDays: values.minDeliveryDays,
+
         maxDeliveryDays: values.maxDeliveryDays,
 
         isActive: values.isActive,
@@ -236,10 +260,10 @@ function DeliveryServices() {
     },
   });
 
-  function getCarrierName(carrierId: number) {
+  function getCarrierName(serviceCarrierId: number) {
     return (
-      carriers.find((carrier) => carrier.id === carrierId)?.name ??
-      `Carrier #${carrierId}`
+      carriers.find((carrier) => carrier.id === serviceCarrierId)?.name ??
+      `Carrier #${serviceCarrierId}`
     );
   }
 
@@ -283,15 +307,19 @@ function DeliveryServices() {
       carrierId: values.carrierId,
 
       name: values.name,
+
       type: values.type,
 
       maxWeightKg: values.maxWeightKg,
 
       maxLengthCm: values.maxLengthCm,
+
       maxWidthCm: values.maxWidthCm,
+
       maxHeightCm: values.maxHeightCm,
 
       minDeliveryDays: values.minDeliveryDays,
+
       maxDeliveryDays: values.maxDeliveryDays,
     });
   }
@@ -331,7 +359,7 @@ function DeliveryServices() {
           <p>Manage shipping services offered by available carriers.</p>
         </div>
 
-        {canManage && (
+        {canCreateService && (
           <button
             type="button"
             className={styles.createButton}
@@ -405,76 +433,95 @@ function DeliveryServices() {
               <th>Delivery</th>
               <th>Status</th>
 
-              {canManage && <th className={styles.actionsHeader}>Actions</th>}
+              <th className={styles.actionsHeader}>Actions</th>
             </tr>
           </thead>
 
           <tbody>
             {data.items.length > 0 ? (
-              data.items.map((service) => (
-                <tr key={service.id}>
-                  <td>
-                    <div className={styles.service}>
-                      <div className={styles.serviceIcon}>
-                        <Boxes size={18} />
+              data.items.map((service) => {
+                const canManageService = canManageCarrierResource(
+                  role,
+                  userCarrierId,
+                  service.carrierId,
+                );
+
+                return (
+                  <tr key={service.id}>
+                    <td>
+                      <div className={styles.service}>
+                        <div className={styles.serviceIcon}>
+                          <Boxes size={18} />
+                        </div>
+
+                        <strong>{service.name}</strong>
                       </div>
-
-                      <strong>{service.name}</strong>
-                    </div>
-                  </td>
-
-                  <td>{getCarrierName(service.carrierId)}</td>
-
-                  <td>{formatServiceType(service.type)}</td>
-
-                  <td>{service.maxWeightKg} kg</td>
-
-                  <td>
-                    {service.maxLengthCm} × {service.maxWidthCm} ×{" "}
-                    {service.maxHeightCm} cm
-                  </td>
-
-                  <td>
-                    {service.minDeliveryDays}–{service.maxDeliveryDays} days
-                  </td>
-
-                  <td>
-                    <span
-                      className={
-                        service.isActive ? styles.active : styles.inactive
-                      }
-                    >
-                      {service.isActive ? "Active" : "Inactive"}
-                    </span>
-                  </td>
-
-                  {canManage && (
-                    <td className={styles.actions}>
-                      <Tooltip title="Edit service">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleEdit(service)}
-                        >
-                          <Pencil size={17} />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Delete service">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => setDeleteTarget(service)}
-                        >
-                          <Trash2 size={17} />
-                        </IconButton>
-                      </Tooltip>
                     </td>
-                  )}
-                </tr>
-              ))
+
+                    <td>{getCarrierName(service.carrierId)}</td>
+
+                    <td>{formatServiceType(service.type)}</td>
+
+                    <td>{service.maxWeightKg} kg</td>
+
+                    <td>
+                      {service.maxLengthCm} × {service.maxWidthCm} ×{" "}
+                      {service.maxHeightCm} cm
+                    </td>
+
+                    <td>
+                      {service.minDeliveryDays}–{service.maxDeliveryDays} days
+                    </td>
+
+                    <td>
+                      <span
+                        className={
+                          service.isActive ? styles.active : styles.inactive
+                        }
+                      >
+                        {service.isActive ? "Active" : "Inactive"}
+                      </span>
+                    </td>
+
+                    <td className={styles.actions}>
+                      <Tooltip title="View pricing rules">
+                        <IconButton
+                          size="small"
+                          onClick={() => setPricingRulesService(service)}
+                        >
+                          <Euro size={17} />
+                        </IconButton>
+                      </Tooltip>
+
+                      {canManageService && (
+                        <>
+                          <Tooltip title="Edit service">
+                            <IconButton
+                              size="small"
+                              onClick={() => handleEdit(service)}
+                            >
+                              <Pencil size={17} />
+                            </IconButton>
+                          </Tooltip>
+
+                          <Tooltip title="Delete service">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => setDeleteTarget(service)}
+                            >
+                              <Trash2 size={17} />
+                            </IconButton>
+                          </Tooltip>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
             ) : (
               <tr>
-                <td colSpan={canManage ? 8 : 7} className={styles.emptyState}>
+                <td colSpan={8} className={styles.emptyState}>
                   No delivery services found.
                 </td>
               </tr>
@@ -497,12 +544,17 @@ function DeliveryServices() {
         )}
       </div>
 
+      <ServicePricingRulesDialog
+        service={pricingRulesService}
+        onClose={() => setPricingRulesService(null)}
+      />
+
       {canManage && (
         <>
           <DeliveryServiceDialog
             open={dialogOpen}
             service={editingService}
-            carriers={carriers}
+            carriers={manageableCarriers}
             saving={createMutation.isPending || updateMutation.isPending}
             onClose={handleCloseDialog}
             onSubmit={handleSave}

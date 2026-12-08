@@ -117,13 +117,14 @@ public class DeliveryServicesController : ControllerBase
 		{
 			return Forbid();
 		}
-		if (!await _access.CanManageCarrierAsync(User, dto.CarrierId))
-		{
-			return Forbid();
-		}
 		if (!await _service.CarrierExistsAsync(dto.CarrierId))
 		{
 			return BadRequest("Carrier does not exist.");
+		}
+
+		if (!await _access.CanManageCarrierAsync(User, dto.CarrierId))
+		{
+			return Forbid();
 		}
 
 		if (!_service.IsDeliveryWindowValid(

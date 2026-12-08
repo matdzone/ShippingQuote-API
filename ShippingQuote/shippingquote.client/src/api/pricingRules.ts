@@ -71,3 +71,12 @@ export function deletePricingRule(
     },
   );
 }
+
+export async function getServicePricingRules(
+  carrierId: number,
+  serviceId: number,
+): Promise<PricingRuleResponse[]> {
+  return apiFetch<PricingRuleResponse[]>(
+    `/api/carriers/${carrierId}/services/${serviceId}/pricing-rules`,
+  );
+}
