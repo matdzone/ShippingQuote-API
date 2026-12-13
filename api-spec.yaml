@@ -1,0 +1,791 @@
+openapi: 3.1.1
+info:
+  title: ShippingQuote API
+  version: 1.0.0
+  description: REST API for managing carriers, delivery services, pricing rules, authentication and dashboard data.
+
+servers:
+  - url: https://shippingquote-win-dscherbbg9g5fvc5.swedencentral-01.azurewebsites.net
+    description: Azure production
+  - url: https://localhost:7097
+    description: Local development
+
+tags:
+  - name: Auth
+  - name: Carriers
+  - name: DeliveryServices
+  - name: PricingRules
+  - name: Dashboard
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new customer
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example:
+              email: customer@example.lt
+              password: Password123!
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegisterResponse' }
+              example:
+                id: 4
+                email: customer@example.lt
+                role: Customer
+                createdAt: '2026-12-13T19:00:00Z'
+        '400': { description: Invalid registration data }
+        '409': { description: A user with this email already exists }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example:
+              email: admin@test.lt
+              password: Admin123!
+      responses:
+        '200':
+          description: Authentication succeeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+              example:
+                accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example
+                refreshToken: example-refresh-token
+                accessTokenExpiresAt: '2026-12-13T19:15:00Z'
+                userId: 1
+                email: admin@test.lt
+                role: Administrator
+                carrierId: null
+        '400': { description: Invalid request body }
+        '401': { description: Invalid email or password }
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access and refresh tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+            example:
+              refreshToken: example-refresh-token
+      responses:
+        '200':
+          description: New token pair issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+              example:
+                accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.new-example
+                refreshToken: new-example-refresh-token
+                accessTokenExpiresAt: '2026-12-13T19:30:00Z'
+                userId: 1
+                email: admin@test.lt
+                role: Administrator
+                carrierId: null
+        '400': { description: Refresh token is missing or malformed }
+        '401': { description: Refresh token is invalid, expired or revoked }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out and revoke the refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+            example:
+              refreshToken: example-refresh-token
+      responses:
+        '204': { description: Logout succeeded; the refresh token was revoked }
+        '400': { description: Refresh token is missing or malformed }
+        '401': { description: Refresh token is invalid }
+
+  /api/carriers:
+    get:
+      tags: [Carriers]
+      summary: Get a paged and filtered carrier list
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 }, example: 1 }
+        - { name: pageSize, in: query, schema: { type: integer, default: 10, minimum: 1 }, example: 5 }
+        - { name: name, in: query, schema: { type: string }, example: DPD }
+        - { name: isActive, in: query, schema: { type: boolean }, example: true }
+      responses:
+        '200':
+          description: Carrier page returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedCarrierResult' }
+              example:
+                items:
+                  - id: 2
+                    name: DPD Lietuva
+                    code: DPD
+                    description: Parcel and courier delivery provider
+                    isActive: true
+                    createdAt: '2026-12-08T13:57:56Z'
+                    _links:
+                      - { rel: self, href: /api/carriers/2, method: GET }
+                page: 1
+                pageSize: 5
+                totalCount: 1
+                totalPages: 1
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Carriers]
+      summary: Create a carrier
+      description: Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCarrier' }
+            example:
+              name: Example Logistics
+              code: EXL
+              description: Example delivery provider
+      responses:
+        '201':
+          description: Carrier created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Carrier' }
+              example:
+                id: 8
+                name: Example Logistics
+                code: EXL
+                description: Example delivery provider
+                isActive: true
+                createdAt: '2026-12-13T19:00:00Z'
+                _links: [{ rel: self, href: /api/carriers/8, method: GET }]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/carriers/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/CarrierId' }
+    get:
+      tags: [Carriers]
+      summary: Get a carrier by ID
+      responses:
+        '200':
+          description: Carrier returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Carrier' }
+              example:
+                id: 1
+                name: Baltic Parcel
+                code: BP
+                description: Demo parcel delivery provider
+                isActive: true
+                createdAt: '2026-12-08T13:57:56Z'
+                _links:
+                  - { rel: self, href: /api/carriers/1, method: GET }
+                  - { rel: update, href: /api/carriers/1, method: PUT }
+                  - { rel: delete, href: /api/carriers/1, method: DELETE }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Carriers]
+      summary: Update a carrier
+      description: Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCarrier' }
+            example:
+              name: Baltic Parcel
+              code: BP
+              description: Updated parcel delivery provider
+              isActive: true
+      responses:
+        '200':
+          description: Carrier updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Carrier' }
+              example:
+                id: 1
+                name: Baltic Parcel
+                code: BP
+                description: Updated parcel delivery provider
+                isActive: true
+                createdAt: '2026-12-08T13:57:56Z'
+                _links: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Carriers]
+      summary: Delete a carrier
+      description: Administrator only.
+      responses:
+        '204': { description: Carrier deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/dashboard:
+    get:
+      tags: [Dashboard]
+      summary: Get aggregated dashboard statistics
+      responses:
+        '200':
+          description: Dashboard statistics returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dashboard' }
+              example:
+                totalCarriers: 7
+                activeCarriers: 7
+                totalDeliveryServices: 11
+                activeDeliveryServices: 11
+                totalPricingRules: 7
+                activePricingRules: 7
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/delivery-services:
+    get:
+      tags: [DeliveryServices]
+      summary: Get a paged and filtered delivery service list
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 }, example: 1 }
+        - { name: pageSize, in: query, schema: { type: integer, default: 10, minimum: 1 }, example: 5 }
+        - { name: carrierId, in: query, schema: { type: integer, minimum: 1 }, example: 2 }
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/DeliveryServiceType' }
+          example: Courier
+        - { name: isActive, in: query, schema: { type: boolean }, example: true }
+      responses:
+        '200':
+          description: Delivery service page returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedDeliveryServiceResult' }
+              example:
+                items:
+                  - id: 2
+                    carrierId: 2
+                    name: DPD Courier
+                    type: Courier
+                    maxWeightKg: 31.5
+                    maxLengthCm: 100
+                    maxWidthCm: 60
+                    maxHeightCm: 60
+                    minDeliveryDays: 1
+                    maxDeliveryDays: 2
+                    isActive: true
+                    _links: []
+                page: 1
+                pageSize: 5
+                totalCount: 1
+                totalPages: 1
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [DeliveryServices]
+      summary: Create a delivery service
+      description: Administrator or a CarrierManager for the selected carrier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDeliveryService' }
+            example:
+              carrierId: 2
+              name: DPD Express
+              type: Courier
+              maxWeightKg: 25
+              maxLengthCm: 100
+              maxWidthCm: 60
+              maxHeightCm: 60
+              minDeliveryDays: 1
+              maxDeliveryDays: 1
+      responses:
+        '201':
+          description: Delivery service created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryService' }
+              example:
+                id: 12
+                carrierId: 2
+                name: DPD Express
+                type: Courier
+                maxWeightKg: 25
+                maxLengthCm: 100
+                maxWidthCm: 60
+                maxHeightCm: 60
+                minDeliveryDays: 1
+                maxDeliveryDays: 1
+                isActive: true
+                _links: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/delivery-services/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/DeliveryServiceId' }
+    get:
+      tags: [DeliveryServices]
+      summary: Get a delivery service by ID
+      responses:
+        '200':
+          description: Delivery service returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryService' }
+              example:
+                id: 1
+                carrierId: 1
+                name: Parcel Locker
+                type: ParcelLocker
+                maxWeightKg: 20
+                maxLengthCm: 60
+                maxWidthCm: 40
+                maxHeightCm: 40
+                minDeliveryDays: 1
+                maxDeliveryDays: 2
+                isActive: true
+                _links:
+                  - { rel: carrier, href: /api/carriers/1, method: GET }
+                  - { rel: pricing-rules, href: /api/carriers/1/services/1/pricing-rules, method: GET }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [DeliveryServices]
+      summary: Update a delivery service
+      description: Administrator or a CarrierManager who manages the service carrier.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDeliveryService' }
+            example:
+              carrierId: 1
+              name: Parcel Locker
+              type: ParcelLocker
+              maxWeightKg: 25
+              maxLengthCm: 60
+              maxWidthCm: 40
+              maxHeightCm: 40
+              minDeliveryDays: 1
+              maxDeliveryDays: 2
+              isActive: true
+      responses:
+        '200':
+          description: Delivery service updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeliveryService' }
+              example:
+                id: 1
+                carrierId: 1
+                name: Parcel Locker
+                type: ParcelLocker
+                maxWeightKg: 25
+                maxLengthCm: 60
+                maxWidthCm: 40
+                maxHeightCm: 40
+                minDeliveryDays: 1
+                maxDeliveryDays: 2
+                isActive: true
+                _links: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [DeliveryServices]
+      summary: Delete a delivery service
+      description: Administrator or a CarrierManager who manages the service carrier.
+      responses:
+        '204': { description: Delivery service deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/pricing-rules:
+    get:
+      tags: [PricingRules]
+      summary: Get a paged and filtered pricing rule list
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 }, example: 1 }
+        - { name: pageSize, in: query, schema: { type: integer, default: 10, minimum: 1 }, example: 5 }
+        - { name: deliveryServiceId, in: query, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: isActive, in: query, schema: { type: boolean }, example: true }
+      responses:
+        '200':
+          description: Pricing rule page returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PagedPricingRuleResult' }
+              example:
+                items:
+                  - id: 1
+                    deliveryServiceId: 1
+                    minWeightKg: 0
+                    maxWeightKg: 2
+                    price: 2.99
+                    freeFromOrderValue: null
+                    validFrom: '2026-12-08T00:00:00Z'
+                    validTo: null
+                    isActive: true
+                    _links: []
+                page: 1
+                pageSize: 5
+                totalCount: 1
+                totalPages: 1
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [PricingRules]
+      summary: Create a pricing rule
+      description: Administrator or a CarrierManager who manages the related delivery service.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePricingRule' }
+            example:
+              deliveryServiceId: 1
+              minWeightKg: 5
+              maxWeightKg: 10
+              price: 4.49
+              freeFromOrderValue: 50
+              validFrom: '2026-12-13T00:00:00Z'
+              validTo: null
+      responses:
+        '201':
+          description: Pricing rule created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+              example:
+                id: 8
+                deliveryServiceId: 1
+                minWeightKg: 5
+                maxWeightKg: 10
+                price: 4.49
+                freeFromOrderValue: 50
+                validFrom: '2026-12-13T00:00:00Z'
+                validTo: null
+                isActive: true
+                _links: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/pricing-rules/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/PricingRuleId' }
+    get:
+      tags: [PricingRules]
+      summary: Get a pricing rule by ID
+      responses:
+        '200':
+          description: Pricing rule returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+              example:
+                id: 1
+                deliveryServiceId: 1
+                minWeightKg: 0
+                maxWeightKg: 2
+                price: 2.99
+                freeFromOrderValue: null
+                validFrom: '2026-12-08T00:00:00Z'
+                validTo: null
+                isActive: true
+                _links: []
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [PricingRules]
+      summary: Update a pricing rule
+      description: Administrator or a CarrierManager who manages the related delivery service.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePricingRule' }
+            example:
+              deliveryServiceId: 1
+              minWeightKg: 0
+              maxWeightKg: 2
+              price: 3.19
+              freeFromOrderValue: null
+              validFrom: '2026-12-08T00:00:00Z'
+              validTo: null
+              isActive: true
+      responses:
+        '200':
+          description: Pricing rule updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PricingRule' }
+              example:
+                id: 1
+                deliveryServiceId: 1
+                minWeightKg: 0
+                maxWeightKg: 2
+                price: 3.19
+                freeFromOrderValue: null
+                validFrom: '2026-12-08T00:00:00Z'
+                validTo: null
+                isActive: true
+                _links: []
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [PricingRules]
+      summary: Delete a pricing rule
+      description: Administrator or a CarrierManager who manages the related delivery service.
+      responses:
+        '204': { description: Pricing rule deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/carriers/{carrierId}/services/{serviceId}/pricing-rules:
+    get:
+      tags: [PricingRules]
+      summary: Get pricing rules through the Carrier -> DeliveryService -> PricingRule hierarchy
+      parameters:
+        - { name: carrierId, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+        - { name: serviceId, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+      responses:
+        '200':
+          description: Pricing rules for the service returned
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PricingRule' }
+              example:
+                - id: 1
+                  deliveryServiceId: 1
+                  minWeightKg: 0
+                  maxWeightKg: 2
+                  price: 2.99
+                  freeFromOrderValue: null
+                  validFrom: '2026-12-08T00:00:00Z'
+                  validTo: null
+                  isActive: true
+                  _links: []
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Carrier, delivery service, or carrier/service relationship was not found }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CarrierId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+    DeliveryServiceId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+    PricingRuleId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
+
+  responses:
+    BadRequest: { description: Request validation failed }
+    Unauthorized: { description: Authentication is required or the supplied token is invalid }
+    Forbidden: { description: The authenticated user does not have permission to perform this operation }
+    NotFound: { description: Requested resource was not found }
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+    RegisterResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        role: { type: string }
+        createdAt: { type: string, format: date-time }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        accessTokenExpiresAt: { type: string, format: date-time }
+        userId: { type: integer }
+        email: { type: string }
+        role: { type: string, enum: [Customer, CarrierManager, Administrator] }
+        carrierId: { type: [integer, 'null'] }
+    Link:
+      type: object
+      properties:
+        rel: { type: string }
+        href: { type: string }
+        method: { type: string }
+    Carrier:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        code: { type: string }
+        description: { type: [string, 'null'] }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        _links: { type: array, items: { $ref: '#/components/schemas/Link' } }
+    CreateCarrier:
+      type: object
+      required: [name, code]
+      properties:
+        name: { type: string, maxLength: 100 }
+        code: { type: string, maxLength: 20 }
+        description: { type: [string, 'null'], maxLength: 500 }
+    UpdateCarrier:
+      allOf:
+        - { $ref: '#/components/schemas/CreateCarrier' }
+        - type: object
+          properties:
+            isActive: { type: boolean }
+    DeliveryServiceType:
+      type: string
+      enum: [Courier, ParcelLocker, PickupPoint]
+    DeliveryService:
+      type: object
+      properties:
+        id: { type: integer }
+        carrierId: { type: integer }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/DeliveryServiceType' }
+        maxWeightKg: { type: number, format: double }
+        maxLengthCm: { type: number, format: double }
+        maxWidthCm: { type: number, format: double }
+        maxHeightCm: { type: number, format: double }
+        minDeliveryDays: { type: integer }
+        maxDeliveryDays: { type: integer }
+        isActive: { type: boolean }
+        _links: { type: array, items: { $ref: '#/components/schemas/Link' } }
+    CreateDeliveryService:
+      type: object
+      required: [carrierId, name, type, maxWeightKg, maxLengthCm, maxWidthCm, maxHeightCm, minDeliveryDays, maxDeliveryDays]
+      properties:
+        carrierId: { type: integer, minimum: 1 }
+        name: { type: string, maxLength: 100 }
+        type: { $ref: '#/components/schemas/DeliveryServiceType' }
+        maxWeightKg: { type: number, minimum: 0.01, maximum: 1000 }
+        maxLengthCm: { type: number, minimum: 0.01, maximum: 1000 }
+        maxWidthCm: { type: number, minimum: 0.01, maximum: 1000 }
+        maxHeightCm: { type: number, minimum: 0.01, maximum: 1000 }
+        minDeliveryDays: { type: integer, minimum: 1, maximum: 365 }
+        maxDeliveryDays: { type: integer, minimum: 1, maximum: 365 }
+    UpdateDeliveryService:
+      allOf:
+        - { $ref: '#/components/schemas/CreateDeliveryService' }
+        - type: object
+          properties:
+            isActive: { type: boolean }
+    PricingRule:
+      type: object
+      properties:
+        id: { type: integer }
+        deliveryServiceId: { type: integer }
+        minWeightKg: { type: number, format: double }
+        maxWeightKg: { type: number, format: double }
+        price: { type: number, format: double }
+        freeFromOrderValue: { type: [number, 'null'], format: double }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: [string, 'null'], format: date-time }
+        isActive: { type: boolean }
+        _links: { type: array, items: { $ref: '#/components/schemas/Link' } }
+    CreatePricingRule:
+      type: object
+      required: [deliveryServiceId, minWeightKg, maxWeightKg, price, validFrom]
+      properties:
+        deliveryServiceId: { type: integer, minimum: 1 }
+        minWeightKg: { type: number, minimum: 0, maximum: 1000 }
+        maxWeightKg: { type: number, minimum: 0.01, maximum: 1000 }
+        price: { type: number, minimum: 0, maximum: 100000 }
+        freeFromOrderValue: { type: [number, 'null'], minimum: 0, maximum: 1000000 }
+        validFrom: { type: string, format: date-time }
+        validTo: { type: [string, 'null'], format: date-time }
+    UpdatePricingRule:
+      allOf:
+        - { $ref: '#/components/schemas/CreatePricingRule' }
+        - type: object
+          properties:
+            isActive: { type: boolean }
+    Dashboard:
+      type: object
+      properties:
+        totalCarriers: { type: integer }
+        activeCarriers: { type: integer }
+        totalDeliveryServices: { type: integer }
+        activeDeliveryServices: { type: integer }
+        totalPricingRules: { type: integer }
+        activePricingRules: { type: integer }
+    PagedCarrierResult:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Carrier' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalCount: { type: integer }
+        totalPages: { type: integer }
+    PagedDeliveryServiceResult:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DeliveryService' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalCount: { type: integer }
+        totalPages: { type: integer }
+    PagedPricingRuleResult:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PricingRule' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalCount: { type: integer }
+        totalPages: { type: integer }
+
+security:
+  - bearerAuth: []
