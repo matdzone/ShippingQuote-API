@@ -1,17 +1,18 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using ShippingQuote.Server.Configuration;
 using ShippingQuote.Server.Data;
 using ShippingQuote.Server.Models;
 using ShippingQuote.Server.Services;
-using System.Text.Json.Serialization;
-using ShippingQuote.Server.Configuration;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Text.Json.Serialization;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-builder.Services.AddControllers()
+builder.Services
+	.AddControllers()
 	.AddJsonOptions(options =>
 	{
 		options.JsonSerializerOptions.Converters
@@ -31,7 +32,9 @@ builder.Services.Configure<JwtOptions>(
 	builder.Configuration.GetSection("Jwt"));
 
 JwtOptions jwtOptions =
-	builder.Configuration.GetSection("Jwt").Get<JwtOptions>()
+	builder.Configuration
+		.GetSection("Jwt")
+		.Get<JwtOptions>()
 	?? throw new InvalidOperationException("JWT configuration is missing.");
 
 if (string.IsNullOrWhiteSpace(jwtOptions.Key))
@@ -41,11 +44,13 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Key))
 
 builder.Services.AddDbContext<ShippingQuoteDbContext>(options =>
 	options.UseSqlServer(
-		builder.Configuration.GetConnectionString("DefaultConnection")));
+		builder.Configuration.GetConnectionString("DefaultConnection"),
+		sqlOptions =>
+		{
+			sqlOptions.EnableRetryOnFailure();
+		}));
 
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-
 
 builder.Services
 	.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -70,6 +75,7 @@ builder.Services
 	});
 
 builder.Services.AddAuthorization();
+
 builder.Services.AddCors(options =>
 {
 	options.AddPolicy("Frontend", policy =>
@@ -80,32 +86,37 @@ builder.Services.AddCors(options =>
 			.AllowAnyMethod();
 	});
 });
+
 var app = builder.Build();
 
 app.UseDefaultFiles();
 app.MapStaticAssets();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
 	app.MapOpenApi();
 }
 
 app.UseHttpsRedirection();
+
 app.UseCors("Frontend");
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
 app.MapFallbackToFile("/index.html");
-using (var scope = app.Services.CreateScope())
+
+if (app.Environment.IsDevelopment())
 {
-	ShippingQuoteDbContext dbContext =
+	using var scope = app.Services.CreateScope();
+
+	var dbContext =
 		scope.ServiceProvider
 			.GetRequiredService<ShippingQuoteDbContext>();
 
-	IPasswordHasher<User> passwordHasher =
+	var passwordHasher =
 		scope.ServiceProvider
 			.GetRequiredService<IPasswordHasher<User>>();
 
@@ -113,4 +124,5 @@ using (var scope = app.Services.CreateScope())
 		dbContext,
 		passwordHasher);
 }
+
 app.Run();
