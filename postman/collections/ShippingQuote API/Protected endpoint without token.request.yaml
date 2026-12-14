@@ -1,4 +1,7 @@
 $kind: http-request
-url: ""
+url: "{{baseUrl}}/api/carriers"
 method: GET
+body:
+  type: json
+  content: ""
 order: 4503599627380475

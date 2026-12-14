@@ -1,4 +1,19 @@
 $kind: http-request
-url: ""
+url: "{{baseUrl}}/api/carriers"
 method: GET
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{customerAccessToken}}"
+scripts:
+  - type: afterResponse
+    code: "pm.test(\"Customer can read carriers\", function () {\r
+
+      \    pm.response.to.have.status(200);\r
+
+      });"
+    language: text/javascript
 order: 4503599627381475
